@@ -4,9 +4,11 @@ THE BUG THIS PINS DOWN (measured Nov 29 2026). `VideoFrameDataset` drops every f
 whose timestamp has no GT pose within max_dt, so window b starts at the b-th
 SURVIVING frame -- raw frame b + d, where d is the number dropped at or before it.
 `build_movies_comparison.py` read `b{b}` as a RAW index, so it copied our render of
-raw frame N next to the GT of raw frame N-d and scored them together. Measured
-d = 2 / 2 / 3 on crowd / tum_xyz / tum_halfsphere, and it ran AGAINST us: the
-tum_xyz margin over NeoVerse at 16.5 s went +2.04 -> +4.21 dB once corrected.
+raw frame N next to the GT of raw frame N-d and scored them together. Measured over
+the paired range: d = 1 crowd, 1 removing, 2 tum_xyz, 3 tum_halfsphere, and it ran
+AGAINST us -- the tum_xyz margin over NeoVerse at 16.5 s went +2.04 -> +4.21 dB.
+⚠️ d is NOT the total drop count; crowd drops 2 but the second is past every paired
+frame. DROPPED below is this scene's own constant, not a measured one.
 
 TWO SYMPTOMS, TWO CAUSES -- both reproduced below.
   * The published ladder ran windows 0, 5, 10, ... With `--ours_offset HALF` those

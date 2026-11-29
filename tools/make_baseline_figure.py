@@ -33,8 +33,11 @@ from PIL import Image, ImageDraw, ImageFont
 SEQS = ["crowd", "removing", "tum_xyz", "tum_halfsphere"]
 NICE = {"crowd": "Bonn crowd", "removing": "Bonn removing box",
         "tum_xyz": "TUM walking xyz", "tum_halfsphere": "TUM walking halfsphere"}
-# span = (nf - 1) * stride / 30 fps at nf32
-SPAN = {"lad8": "8.3 s", "lad12": "12.4 s", "lad16": "16.5 s"}
+# span = (nf - 1) * stride / 30 fps at nf32. Derived from the tag's trailing digits
+# so a new tag prefix (fx16, pair16, ...) does not silently caption itself "?".
+def _span(tag, nf=32):
+    d = "".join(c for c in tag if c.isdigit())
+    return f"{(nf - 1) * int(d) / 30:.1f} s" if d else "?"
 PRETTY = {"neoverse": "NeoVerse", "movies": "MoVieS"}
 INK, SUB, BG = (245, 245, 245), (255, 214, 102), (17, 17, 17)
 
@@ -123,7 +126,7 @@ def mode_sequences(args):
         m, n, po, pc = rows[0] if args.rank == "best" else rows[-1]
         cells.append([
             (Image.open(os.path.join(d, "gt", n)).convert("RGB"),
-             f"{NICE[seq]}  -  ground truth", f"frame {n[:-4]}   span {SPAN.get(args.tag, '?')}"),
+             f"{NICE[seq]}  -  ground truth", f"frame {n[:-4]}   span {_span(args.tag)}"),
             (_ours_half(os.path.join(d, "ours", n)), "Ours", f"{po:.1f} dB   ({m:+.1f} vs {base})"),
             (Image.open(os.path.join(d, "movies", n)).convert("RGB"), base, f"{pc:.1f} dB"),
         ])
@@ -154,7 +157,7 @@ def mode_horizons(args):
         mean = np.mean([r[0] for r in rows])
         cells.append([
             (Image.open(os.path.join(d, "gt", n)).convert("RGB"),
-             f"{SPAN.get(tag, tag)}  -  ground truth", f"frame {n[:-4]}"),
+             f"{_span(tag)}  -  ground truth", f"frame {n[:-4]}"),
             (_ours_half(os.path.join(d, "ours", n)), "Ours", f"{po:.1f} dB   (mean {mean:+.2f} over {len(rows)} frames)"),
             (Image.open(os.path.join(d, "movies", n)).convert("RGB"), base, f"{pc:.1f} dB"),
         ])

@@ -24,13 +24,31 @@
 # runner MUST have --poses vggt (the gt default is the 13.4 -> 23.4 dB trap)
 # and MUST run from ~/MoVieS (its sys.path.append(".")).
 #
+# ⚠️⚠️ --batch_phase IS NOT OPTIONAL AND IS COMPUTED HERE, PER SEQUENCE AND RUNG.
+# Our window index counts POSE-ASSOCIATED frames (VideoFrameDataset drops frames
+# with no GT pose within max_dt) while the baselines count raw ones, so our
+# held-out frames are the baselines' grid shifted by the drop count. Both sides
+# then subsample by 5, so WITHOUT the phase the two sets are DISJOINT: measured
+# 0 of 60 at every phase but one, and 59 of 60 at the right one. The published
+# Nov 28 ladder had no phase and no stems, so it paired on the raw index and
+# scored every one of our renders against a GT 1-3 frames behind -- worth
+# 0.6-2.3 dB AGAINST us. tools/assoc_phase.py derives it; nothing is hardcoded,
+# because the value depends on where in the sequence the dropped frames sit.
+#
 # USAGE:  ./chain_nf32_ladder.sh          # submit
 #         DRY=1 ./chain_nf32_ladder.sh    # print the plan only
 #         RUNGS="8 12" ./chain_nf32_ladder.sh
+#         OURS_ONLY=1 TAGP=fx ./chain_nf32_ladder.sh   # re-render OUR arm only
 # =============================================================================
 set -uo pipefail
 DRY="${DRY:-0}"
 RUNGS="${RUNGS:-8 12 16}"
+# OURS_ONLY: the baselines' renders are frame-named and were never affected by the
+# pairing bug, so a re-render of our arm alone is a complete fix and costs 1/3.
+OURS_ONLY="${OURS_ONLY:-0}"
+TAGP="${TAGP:-lad}"          # EVAL_DATE prefix; change it to keep old renders
+START="${START:-0}"          # window range; 0 + 300 covers all 60 baseline windows
+NWIN="${NWIN:-300}"
 REPO="${REPO:-${HOME}/DynamicReconstructionSplat}"
 MO="${HOME}/data/mask_out"
 BONN="${HOME}/data/bonn/rgbd_bonn_dataset"
@@ -70,16 +88,27 @@ for S in ${RUNGS}; do
     NMASK=$(ls "${MO}/${MASK}/${SEQ}/masks"/*.png 2>/dev/null | wc -l)
     if [ "${NF_SEQ}" -eq 0 ] || [ "${NMASK}" -lt "${NF_SEQ}" ]; then
       echo "  SKIP ${KEY}: frames=${NF_SEQ} masks=${NMASK}"; continue; fi
-    # Need the window span plus room for ~50 sliding starts.
-    if [ "$(( 31 * S + 250 ))" -gt "${NF_SEQ}" ]; then
-      echo "  SKIP ${KEY} s${S}: needs $(( 31 * S + 250 )) frames, has ${NF_SEQ}"; continue; fi
-    echo "  ${KEY} s${S}  frames=${NF_SEQ}"
+    # Need the window span plus room for the whole window range.
+    if [ "$(( 31 * S + NWIN ))" -gt "${NF_SEQ}" ]; then
+      echo "  SKIP ${KEY} s${S}: needs $(( 31 * S + NWIN )) frames, has ${NF_SEQ}"; continue; fi
+    # THE PHASE. Derived from the association and from the frames the baseline
+    # ACTUALLY rendered, so a baseline re-run at a different window_step cannot
+    # leave this stale. No phase => no pairable frames => do not burn the GPU.
+    PH=$(python tools/assoc_phase.py --root "${ROOT}/${SEQ}" --num_frames 32 \
+           --frame_stride "${S}" --movies_dir "${HOME}/NeoVerse/out/nf32_${KEY}_s${S}" \
+           2>/dev/null | awk '/^ *--batch_phase/{print $2" "$4}')
+    if [ -z "${PH}" ]; then
+      echo "  SKIP ${KEY} s${S}: tools/assoc_phase.py found NO pairable phase"; continue; fi
+    PHASE="${PH%% *}"; NPAIR="${PH##* }"   # not `set --`: that clobbers $1..
+    echo "  ${KEY} s${S}  frames=${NF_SEQ}  --batch_phase ${PHASE} (${NPAIR} pairable)"
     n=$((n + 1))
 
-    J=$(EVAL_DATE="lad${S}" sub --job-name=lad --dependency=singleton --time=08:00:00 \
+    J=$(EVAL_DATE="${TAGP}${S}" sub --job-name=lad --dependency=singleton --time=08:00:00 \
         --gres=gpu:2 --export=ALL,DATA_ROOT="${ROOT}",INTRINSICS="${INTR}" \
-        slurm_probe_hex.sh baseline "${MO}/${MASK}" "${SEQ}" 32 "${S}" 10 250 "ours=${F}")
+        slurm_probe_hex.sh baseline "${MO}/${MASK}" "${SEQ}" 32 "${S}" "${START}" "${NWIN}" \
+        "ours=${F} --batch_phase ${PHASE}")
     IDS="${IDS}:${J}"
+    [ "${OURS_ONLY}" = "1" ] && continue
 
     J=$(sub --job-name=lad --dependency=singleton --partition=gpu --gres=gpu:2 \
         --cpus-per-task=8 --time=04:00:00 \
@@ -108,11 +137,13 @@ cd ${REPO}; . ./slurm_gpu_env.sh; python tools/neoverse_bonn_loo.py \
       --cpus-per-task=8 --time=03:00:00 \
       --output="slurm_logs/score_lad${S}_%j.out" --error="slurm_logs/score_lad${S}_%j.out" \
       --wrap ". /opt/miniforge3/etc/profile.d/conda.sh; conda activate dynrec; \
-cd ${REPO}; . ./slurm_gpu_env.sh; TAG=lad${S} S=${S} ./chain_score_nf32.sh" >/dev/null
-    echo "  -> ${n} sequence(s), scoring queued -> nf32_table_lad${S}.md"
+cd ${REPO}; . ./slurm_gpu_env.sh; TAG=${TAGP}${S} S=${S} ./chain_score_nf32.sh" >/dev/null
+    echo "  -> ${n} sequence(s), scoring queued -> nf32_table_${TAGP}${S}.md"
   fi
 done
 
 echo "----"
 [ "${DRY}" = "1" ] && { echo "DRY RUN -- nothing submitted."; exit 0; }
-echo "in the morning:  cat ${REPO}/nf32_table_lad*.md"
+echo "in the morning:  cat ${REPO}/nf32_table_${TAGP}*.md"
+echo "⚠️ check each score log for 'paired NN frames BY STEM' -- a count near 59 means"
+echo "   the phase landed; 'paired 0' or a missing BY STEM means it did not."

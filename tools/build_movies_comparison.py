@@ -102,11 +102,13 @@ def main():
     # rgb/ listing keeps them, so a batch index is NOT a raw frame index: it runs
     # behind by the number of frames dropped at or before it.
     #
-    # Measured at nf32 stride 16, our renders' best-matching source frame:
-    # crowd +2 (2 dropped), tum_xyz +2 (2 dropped), tum_halfsphere +3 (3 dropped).
-    # The drop count IS the offset. We were scoring our render of frame N against
-    # the GT of frame N-2, worth 0.6-2.3 dB AGAINST us. The baselines are immune:
-    # they are named pred_<idx>_<stem> and pair by stem.
+    # Measured at nf32 over the paired range: crowd +1, removing +1, tum_xyz +2,
+    # tum_halfsphere +3. We were scoring our render of frame N against the GT of
+    # frame N-d, worth 0.6-2.3 dB AGAINST us. The baselines are immune: they are
+    # named pred_<idx>_<stem> and pair by stem.
+    # ⚠️ The drop count is NOT the offset -- crowd drops 2 frames but the second is
+    # at associated index 609, beyond every paired frame, so its drift is 1. Only a
+    # position-wise mapping is right; tools/assoc_phase.py prints where it changes.
     #
     # --assoc_root rebuilds that filtered list and maps through it, so the fix needs
     # no re-rendering. Without it the old positional behaviour stands, and says so.

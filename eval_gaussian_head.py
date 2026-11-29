@@ -367,8 +367,12 @@ def evaluate(model, dataloader, config, output_dir, device, max_image_batches=50
         # timestamp has no GT pose within max_dt, so window k starts at the k-th
         # SURVIVING frame, which is raw frame k + (frames dropped at or before it).
         # Every consumer that read b{k} as a raw index therefore scored our render of
-        # frame N against the GT of frame N-d -- measured d = 2/2/3 on crowd/tum_xyz/
-        # tum_halfsphere, worth 0.6-2.3 dB AGAINST us. Writing the stem into the name
+        # frame N against the GT of frame N-d. Measured Nov 29 over the PAIRED range:
+        # d = 1 crowd, 1 removing, 2 tum_xyz, 3 tum_halfsphere -- worth 0.6-2.3 dB
+        # AGAINST us. (⚠️ d is NOT the sequence's total drop count: crowd drops 2 of
+        # 928 but the second is at associated index 609, past every paired frame, so
+        # the region's drift is 1. Read it off tools/assoc_phase.py, never off the
+        # "Associated N/M" line.) Writing the stem into the name
         # makes pairing exact and self-checking: a mismatch yields 0 pairs loudly
         # instead of a silent shift. The baselines already name frames this way.
         raw_names = batch.get("frame_names")
