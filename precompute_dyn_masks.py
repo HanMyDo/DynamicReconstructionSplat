@@ -578,6 +578,24 @@ def main():
               f"depth={'yes' if _cache_depth is not None else 'no'} -- skipping "
               f"detection entirely; every arm sharing this file sees identical seeds",
               flush=True)
+        # FAIL LOUDLY RATHER THAN SILENTLY DROP THE VETO. Measured Nov 29: a cache
+        # written by a CONTROL arm carries no depth (it had no reason to collect it),
+        # so the veto arm reading it abstained on every object and produced masks
+        # BYTE-IDENTICAL to the control -- a full run that looks like a measurement and
+        # is not. Depth comes from the detection pass this load is skipping, so there
+        # is nothing to recompute cheaply; the cache has to be rebuilt.
+        if args.sam_depth_veto > 0 and _cache_depth is None:
+            raise RuntimeError(
+                f"--sam_depth_veto {args.sam_depth_veto} needs Stage-1 depth, but the "
+                f"seed cache {args.seed_cache} holds seeds only. Loading it skips the "
+                f"pass that produces depth, so the veto would silently do NOTHING and "
+                f"return the control's masks. Delete that file and let the FIRST arm "
+                f"of the A/B rebuild it -- caches now always store depth -- then point "
+                f"every arm at it.")
+
+    # True exactly when THIS run will write the cache, i.e. a path was given and
+    # nothing was loaded from it. Used to decide whether depth must be collected.
+    _write_cache = bool(args.seed_cache) and _cache_seeds is None
 
     span_hint = f", span up to ~{args.chunk_size * stride} frames/pass" if stride > 1 else ""
     auto_hint = " (auto full-span)" if args.frame_stride == 0 else ""
@@ -923,13 +941,19 @@ def main():
             # float16: 900 frames of 392x518 depth is 0.37 GB here against 0.73 GB
             # as float32, and the veto thresholds a RELATIVE gradient, which does not
             # need more precision than that.
+            # COLLECT DEPTH WHENEVER A CACHE IS BEING WRITTEN, even with the veto off.
+            # A cache exists to serve arms with DIFFERENT flags, so what it stores
+            # cannot depend on the flags of whichever arm happened to write it. The
+            # control wrote first here, the veto arm inherited a depth-less cache, and
+            # the A/B silently became control-vs-control.
             _dv = None
-            if args.sam_depth_veto > 0:
+            if args.sam_depth_veto > 0 or _write_cache:
                 try:
                     _dv = depth_s1[0].squeeze(-1).detach().float().cpu().numpy()
                 except NameError:
-                    print("[sam-video] --sam_depth_veto needs --stages 3 for Stage-1 "
-                          "depth; continuing without the veto", flush=True)
+                    print("[sam-video] no Stage-1 depth (needs --stages 3); the depth "
+                          "veto is unavailable and the seed cache will not carry depth",
+                          flush=True)
             for i in range(n):
                 if idxs[i] in _emit:
                     deferred_seeds[idxs[i]] = (dyn_mask[0, i].numpy() > 0.5)
@@ -1037,6 +1061,11 @@ def main():
                   f"({Path(args.seed_cache).stat().st_size / 1e6:.0f} MB, "
                   f"depth={'yes' if _dsave is not None else 'no'}). Point every arm of "
                   f"a mask A/B at this file so they share one detection.", flush=True)
+            if _dsave is None:
+                print("[seed-cache] ⚠️ NO DEPTH IN THIS CACHE -- any arm using "
+                      "--sam_depth_veto off it will now ABORT rather than quietly skip "
+                      "the veto. Needs --stages 3 and the whole-sequence SAM path.",
+                      flush=True)
             del _dsave
         # Reload the frames as uint8 -- needed to PROMPT propagation and to draw
         # overlays, and for nothing else. The whole-sequence uint8 array is ~0.75 GB at
