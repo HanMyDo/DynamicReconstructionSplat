@@ -15,11 +15,50 @@ batch i is frame i -- so our render for frame i is the i-th file in images/.
 import argparse, glob, os, re, shutil
 
 
+def _assoc_to_raw(root):
+    """Position in the pose-filtered frame list -> position in the raw rgb/ listing.
+
+    Rebuilt with the SAME helpers VideoFrameDataset uses, so the two lists cannot
+    drift apart silently. Returns None if the sequence has no rgb.txt/groundtruth.txt,
+    in which case the dataset also falls back to the plain sorted listing and the
+    identity mapping is already correct.
+    """
+    rgb_txt = os.path.join(root, "rgb.txt")
+    gt_txt = os.path.join(root, "groundtruth.txt")
+    if not (os.path.exists(rgb_txt) and os.path.exists(gt_txt)):
+        print(f"[assoc] {root} has no rgb.txt/groundtruth.txt -- identity mapping")
+        return None
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from train_temporal_gaussian_head import (parse_tum_rgb_index, parse_tum_groundtruth,
+                                              associate_poses_to_frames)
+    raw = sorted(n for n in os.listdir(os.path.join(root, "rgb"))
+                 if os.path.splitext(n)[1].lower() in (".png", ".jpg", ".jpeg"))
+    pos = {n: i for i, n in enumerate(raw)}
+    assoc = associate_poses_to_frames(parse_tum_rgb_index(rgb_txt),
+                                      parse_tum_groundtruth(gt_txt))
+    out = []
+    for filename, pose in assoc:
+        if pose is None:
+            continue
+        name = os.path.basename(str(filename))
+        if name not in pos:
+            raise SystemExit(f"[assoc] {name} is in rgb.txt but not in {root}/rgb")
+        out.append(pos[name])
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--movies_dir", required=True, help="dir of MoVieS pred_<idx>_<stem>.png")
     ap.add_argument("--ours_images", required=True, help="our eval's images/ (GT|pred panels)")
     ap.add_argument("--bonn_rgb", required=True, help="the sequence's rgb/ directory")
+    ap.add_argument("--assoc_root", default="",
+                    help="<data_dir>/<dataset_name>, the sequence folder holding rgb/, "
+                         "rgb.txt and groundtruth.txt. Maps our batch index through the "
+                         "SAME pose-association VideoFrameDataset applies, which drops "
+                         "frames with no GT pose within max_dt. Without it our renders "
+                         "are paired 1-3 frames early and score 0.6-2.3 dB low.")
     ap.add_argument("--ours_offset", type=int, default=0,
                     help="source frame rendered by our k-th image = k + this. 0 for "
                          "--image_views 0 (view 0 of batch k IS frame k). For a MATCHED "
@@ -37,6 +76,8 @@ def main():
     args = ap.parse_args()
 
     preds = sorted(glob.glob(os.path.join(args.movies_dir, "pred_*.png")))
+    if args.assoc_root and not os.path.isdir(args.assoc_root):
+        raise SystemExit(f"--assoc_root {args.assoc_root} is not a directory")
     idxs = []
     for p in preds:
         m = re.search(r"pred_(\d{6})_", os.path.basename(p))
@@ -53,11 +94,34 @@ def main():
     # --batch_stride > 1 (saved windows are 0, N, 2N, ...) or --image_batch_start > 0,
     # and it fails SILENTLY by comparing mismatched frames. With the index parsed,
     # --ours_offset is purely the view offset (8 * stride for --image_views 8).
+    # ⚠️ THE POSE-ASSOCIATION OFF-BY-N. `b{batch}` counts windows over
+    # VideoFrameDataset.window_frames, which DROPS every frame whose timestamp has
+    # no GT pose within max_dt ("Associated 926/928 frames with GT poses"). The raw
+    # rgb/ listing keeps them, so a batch index is NOT a raw frame index: it runs
+    # behind by the number of frames dropped at or before it.
+    #
+    # Measured at nf32 stride 16, our renders' best-matching source frame:
+    # crowd +2 (2 dropped), tum_xyz +2 (2 dropped), tum_halfsphere +3 (3 dropped).
+    # The drop count IS the offset. We were scoring our render of frame N against
+    # the GT of frame N-2, worth 0.6-2.3 dB AGAINST us. The baselines are immune:
+    # they are named pred_<idx>_<stem> and pair by stem.
+    #
+    # --assoc_root rebuilds that filtered list and maps through it, so the fix needs
+    # no re-rendering. Without it the old positional behaviour stands, and says so.
+    assoc2raw = _assoc_to_raw(args.assoc_root) if args.assoc_root else None
+    if assoc2raw is not None:
+        print(f"[assoc] {len(assoc2raw)} pose-associated frames; "
+              f"first-frame drift {assoc2raw[0]}, last {assoc2raw[-1] - (len(assoc2raw) - 1)}")
     ours_by_frame, ours = {}, ours_paths
     for q in ours_paths:
         m = re.search(r"b(\d+)_v", os.path.basename(q))
-        if m:
-            ours_by_frame[int(m.group(1)) + args.ours_offset] = q
+        if not m:
+            continue
+        a = int(m.group(1)) + args.ours_offset      # index into the ASSOCIATED list
+        if assoc2raw is None:
+            ours_by_frame[a] = q
+        elif a < len(assoc2raw):
+            ours_by_frame[assoc2raw[a]] = q         # -> index into raw rgb/
     if ours_by_frame:
         print(f"indexed {len(ours_by_frame)} of our renders by frame "
               f"({min(ours_by_frame)}..{max(ours_by_frame)})")
