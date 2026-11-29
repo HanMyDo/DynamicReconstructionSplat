@@ -9,8 +9,10 @@ This reads the frame indices out of MoVieS's filenames (which is why they are na
 by source frame) and copies the matching ground-truth frame and our render into
 parallel directories, so sorted order IS frame order on both sides.
 
-Our eval writes GT|pred panels, one per frame, with `--image_views 0` -- view 0 of
-batch i is frame i -- so our render for frame i is the i-th file in images/.
+PAIRING IS BY SOURCE STEM. Our eval names each panel b{batch}_v{view}_{stem}.png and
+the baselines name theirs pred_{idx}_{stem}.png, so the two meet on the stem and no
+index arithmetic is involved. Renders made before that change carry no stem and fall
+back to --ours_offset / --assoc_root, which is where the off-by-N below came from.
 """
 import argparse, glob, os, re, shutil
 
@@ -80,9 +82,9 @@ def main():
         raise SystemExit(f"--assoc_root {args.assoc_root} is not a directory")
     idxs = []
     for p in preds:
-        m = re.search(r"pred_(\d{6})_", os.path.basename(p))
+        m = re.search(r"pred_(\d{6})_(.+)\.png$", os.path.basename(p))
         if m:
-            idxs.append((int(m.group(1)), p))
+            idxs.append((int(m.group(1)), p, m.group(2)))
     if not idxs:
         raise SystemExit("no pred_<6 digits>_<stem>.png found -- is this an older run?")
     idxs.sort()
@@ -108,48 +110,83 @@ def main():
     #
     # --assoc_root rebuilds that filtered list and maps through it, so the fix needs
     # no re-rendering. Without it the old positional behaviour stands, and says so.
-    assoc2raw = _assoc_to_raw(args.assoc_root) if args.assoc_root else None
+    # ---- PREFERRED PATH: pair by SOURCE STEM, no arithmetic at all -----------
+    # eval_gaussian_head.py writes b{batch}_v{view}_{stem}.png, the stem being the rgb
+    # filename our render actually reconstructs. The baselines are pred_{idx}_{stem}.png.
+    # Matching stem to stem needs neither --ours_offset nor the association, and it
+    # CANNOT be silently wrong: a disagreement shows up as a low pair count, not as a
+    # shifted GT. Renders made before that change carry no stem and take the old path.
+    ours_by_stem = {}
+    for q in ours_paths:
+        m = re.search(r"b\d+_v\d+_(.+)\.png$", os.path.basename(q))
+        if m:
+            ours_by_stem[m.group(1)] = q
+    assoc2raw = _assoc_to_raw(args.assoc_root) if (args.assoc_root and not ours_by_stem) else None
     if assoc2raw is not None:
         print(f"[assoc] {len(assoc2raw)} pose-associated frames; "
               f"first-frame drift {assoc2raw[0]}, last {assoc2raw[-1] - (len(assoc2raw) - 1)}")
     ours_by_frame, ours = {}, ours_paths
-    for q in ours_paths:
-        m = re.search(r"b(\d+)_v", os.path.basename(q))
-        if not m:
-            continue
-        a = int(m.group(1)) + args.ours_offset      # index into the ASSOCIATED list
-        if assoc2raw is None:
-            ours_by_frame[a] = q
-        elif a < len(assoc2raw):
-            ours_by_frame[assoc2raw[a]] = q         # -> index into raw rgb/
-    if ours_by_frame:
-        print(f"indexed {len(ours_by_frame)} of our renders by frame "
-              f"({min(ours_by_frame)}..{max(ours_by_frame)})")
+    if ours_by_stem:
+        print(f"[stem] {len(ours_by_stem)} of our renders carry source stems -- pairing "
+              f"by stem; --ours_offset {args.ours_offset} and --assoc_root are IGNORED")
     else:
-        print("WARNING: no b####_v## filenames -- falling back to positional indexing")
+        for q in ours_paths:
+            m = re.search(r"b(\d+)_v", os.path.basename(q))
+            if not m:
+                continue
+            a = int(m.group(1)) + args.ours_offset      # index into the ASSOCIATED list
+            if assoc2raw is None:
+                ours_by_frame[a] = q
+            elif a < len(assoc2raw):
+                ours_by_frame[assoc2raw[a]] = q         # -> index into raw rgb/
+        if ours_by_frame:
+            print(f"indexed {len(ours_by_frame)} of our renders by frame "
+                  f"({min(ours_by_frame)}..{max(ours_by_frame)})")
+        else:
+            print("WARNING: no b####_v## filenames -- falling back to positional indexing")
     rgb = sorted(glob.glob(os.path.join(args.bonn_rgb, "*.png")))
     masks = sorted(glob.glob(os.path.join(args.mask_dir, "*.png"))) if args.mask_dir else []
+    # On the stem path the GT and the mask are looked up by stem too, so a baseline
+    # whose index numbering ever disagreed with the sorted listing cannot drag the GT
+    # out of step with it.
+    rgb_by_stem = {os.path.splitext(os.path.basename(f))[0]: f for f in rgb}
+    mask_by_stem = {os.path.splitext(os.path.basename(f))[0]: f for f in masks}
     for d in ("gt", "ours", "movies") + (("mask",) if masks else ()):
         os.makedirs(os.path.join(args.out, d), exist_ok=True)
 
     n, skipped = 0, []
-    for i, p in idxs:
-        if ours_by_frame:
+    for i, p, stem in idxs:
+        if ours_by_stem:
+            src = ours_by_stem.get(stem)
+            gt_src = rgb_by_stem.get(stem)
+            if src is None or gt_src is None:
+                skipped.append(i); continue
+            mask_src = mask_by_stem.get(stem)
+        elif ours_by_frame:
             src = ours_by_frame.get(i)
             if src is None or i >= len(rgb):
                 skipped.append(i); continue
+            gt_src = rgb[i]
+            mask_src = masks[i] if masks and i < len(masks) else None
         else:
             j = i - args.ours_offset      # index INTO ours/ of the render of frame i
             if j < 0 or j >= len(ours) or i >= len(rgb):
                 skipped.append(i); continue
             src = ours[j]
-        shutil.copyfile(rgb[i], os.path.join(args.out, "gt",   f"{i:06d}.png"))
+            gt_src = rgb[i]
+            mask_src = masks[i] if masks and i < len(masks) else None
+        shutil.copyfile(gt_src, os.path.join(args.out, "gt",   f"{i:06d}.png"))
         shutil.copyfile(src,    os.path.join(args.out, "ours", f"{i:06d}.png"))
-        shutil.copyfile(p,       os.path.join(args.out, "movies", f"{i:06d}.png"))
-        if masks and i < len(masks):
-            shutil.copyfile(masks[i], os.path.join(args.out, "mask", f"{i:06d}.png"))
+        shutil.copyfile(p,      os.path.join(args.out, "movies", f"{i:06d}.png"))
+        if masks and mask_src is not None:
+            shutil.copyfile(mask_src, os.path.join(args.out, "mask", f"{i:06d}.png"))
         n += 1
-    print(f"paired {n} frames: {[i for i, _ in idxs[:8]]}{' ...' if len(idxs) > 8 else ''}")
+    print(f"paired {n} frames{' BY STEM' if ours_by_stem else ''}: "
+          f"{[i for i, _, _ in idxs[:8]]}{' ...' if len(idxs) > 8 else ''}")
+    if ours_by_stem and n == 0:
+        print("⛔ 0 frames paired BY STEM. Our renders and the baseline cover disjoint "
+              "frames -- most likely a --batch_phase that puts our held-out views off "
+              "the baseline's grid. Run tools/assoc_phase.py for the right phase.")
     if skipped:
         print(f"SKIPPED {len(skipped)} frames past the end of ours/rgb: {skipped[:8]}")
     print(f"\nnow:\n  python compare_methods.py --gt_dir {args.out}/gt \\\n"

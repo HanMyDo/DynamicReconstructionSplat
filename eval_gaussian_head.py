@@ -236,7 +236,7 @@ def umeyama_ate(pred_xyz, gt_xyz):
 def evaluate(model, dataloader, config, output_dir, device, max_image_batches=50, image_batch_start=0,
              per_frame_dynamic=False, leave_one_out=False, precomputed_mask_dir=None,
              track_dynamic=False, gain_correct=False, scale_mult=1.0,
-             image_save_every=1, batch_stride=1, images_only=False, image_views=None,
+             image_save_every=1, batch_stride=1, batch_phase=0, images_only=False, image_views=None,
              image_alpha=False,
              ply_batch=None, ply_per_frame=False, ply_dyn_source=-1, ply_dyn_opacity=1.0,
              ply_own_frame_only=False, ply_max_scale_frac=0.011,
@@ -315,12 +315,12 @@ def evaluate(model, dataloader, config, output_dir, device, max_image_batches=50
             else:
                 ply_batch = n_total // 2
             if batch_stride > 1:
-                ply_batch -= ply_batch % batch_stride     # snap onto a processed batch
+                ply_batch -= (ply_batch - batch_phase) % batch_stride   # snap onto a processed batch
             print(f"[ply] no --ply_batch given; exporting window {ply_batch} "
                   f"(middle of the {'image range' if images_only else 'sequence'}, "
                   f"{n_total} windows) rather than the last, where the moving object "
                   f"has usually left the frame", flush=True)
-    elif batch_stride > 1 and ply_batch % batch_stride != 0:
+    elif batch_stride > 1 and (ply_batch - batch_phase) % batch_stride != 0:
         print(f"[ply] WARNING: --ply_batch {ply_batch} is not a multiple of "
               f"--batch_stride {batch_stride}, so that window is never processed and "
               f"no PLY will be written.", flush=True)
@@ -336,7 +336,14 @@ def evaluate(model, dataloader, config, output_dir, device, max_image_batches=50
         # frames) vs ~950 for a Bonn sequence, so a full pass runs >2h and the 24g
         # watchdog cancels it for low GPU-memory utilisation (41.7% < 50% threshold --
         # an nf6 eval only uses ~10GB of a 24GB card).
-        if batch_stride > 1 and (batch_idx % batch_stride) != 0:
+        # --batch_phase SHIFTS WHICH residue class is processed. Needed to make our
+        # held-out views land on the baselines' frame grid: they hold out
+        # start + frames//2*stride for start = 0, window_step, 2*window_step, ... in RAW
+        # frame numbering, while our window index counts POSE-ASSOCIATED frames. The two
+        # grids are offset by the number of dropped frames, so with both at stride 5 they
+        # can be coprime-misaligned and intersect in NOTHING (measured: 0 paired frames).
+        # One phase shift puts every saved frame back on the grid; see tools/assoc_phase.py.
+        if batch_stride > 1 and ((batch_idx - batch_phase) % batch_stride) != 0:
             continue
         # FIGURES-ONLY FAST PATH. Saving images is gated to a batch window, but the
         # encoder still ran on all ~920 windows, so re-rendering one region for a figure
@@ -354,15 +361,27 @@ def evaluate(model, dataloader, config, output_dir, device, max_image_batches=50
             images = images.unsqueeze(0)
         b, v, c, h, w = images.shape
 
+        # SOURCE STEMS, HOISTED OUT OF THE MASK BRANCH BELOW -- the saved render
+        # filename needs them too.
+        # ⚠️ b{batch_idx} IS NOT A FRAME INDEX. VideoFrameDataset drops every frame whose
+        # timestamp has no GT pose within max_dt, so window k starts at the k-th
+        # SURVIVING frame, which is raw frame k + (frames dropped at or before it).
+        # Every consumer that read b{k} as a raw index therefore scored our render of
+        # frame N against the GT of frame N-d -- measured d = 2/2/3 on crowd/tum_xyz/
+        # tum_halfsphere, worth 0.6-2.3 dB AGAINST us. Writing the stem into the name
+        # makes pairing exact and self-checking: a mismatch yields 0 pairs loudly
+        # instead of a silent shift. The baselines already name frames this way.
+        raw_names = batch.get("frame_names")
+        view_stems = ([x[0] if isinstance(x, (list, tuple)) else x for x in raw_names]
+                      if raw_names is not None else None)
+
         # Load precomputed masks ONCE — used for BOTH the per-frame compositing gate
         # (passed into the encoder as dyn_mask_override -> gaussian_dyn_flag) AND the
         # dyn/static PSNR split below.
         precomp_mask = None
         if precomputed_mask_dir is not None:
-            raw_names = batch.get("frame_names")
-            if raw_names is not None:
-                # default_collate wraps each name in a 1-tuple at batch_size=1
-                frame_names = [x[0] if isinstance(x, (list, tuple)) else x for x in raw_names]
+            if view_stems is not None:
+                frame_names = view_stems
                 ds = batch.get("dataset_name")
                 if isinstance(ds, (list, tuple)):
                     ds = ds[0]
@@ -643,13 +662,18 @@ def evaluate(model, dataloader, config, output_dir, device, max_image_batches=50
                     a = decoder_out.alpha[0, v_idx].detach().float().clamp(0, 1)
                     panels.append(a.unsqueeze(0).repeat(3, 1, 1))
                 comparison = torch.cat(panels, dim=2)  # [3, H, N*W]
-                save_image(comparison, os.path.join(images_dir, f"b{batch_idx:04d}_v{v_idx:02d}.png"))
+                # NAME CARRIES THE SOURCE STEM -- see the hoist above for why.
+                _stem = (view_stems[v_idx] if view_stems is not None
+                         and v_idx < len(view_stems) else "")
+                _name = (f"b{batch_idx:04d}_v{v_idx:02d}"
+                         + (f"_{_stem}" if _stem else "") + ".png")
+                save_image(comparison, os.path.join(images_dir, _name))
 
                 if dyn_mask is not None:
                     os.makedirs(dyn_mask_dir, exist_ok=True)
                     save_dynamic_mask_overlay(
                         gt_frame, dyn_mask[0, v_idx],
-                        os.path.join(dyn_mask_dir, f"b{batch_idx:04d}_v{v_idx:02d}.png")
+                        os.path.join(dyn_mask_dir, _name)
                     )
 
         # Keep a batch for video + PLY output. The default is the MIDDLE window, not
@@ -1032,6 +1056,7 @@ def evaluate(model, dataloader, config, output_dir, device, max_image_batches=50
         "dyn_opacity_comp": (getattr(config, "dyn_opacity_comp", 0.0)
                              if per_frame_dynamic else 0.0),
         "batch_stride": batch_stride,
+        "batch_phase": batch_phase,
         # true = metrics cover only the saved image window, NOT the sequence
         "images_only": images_only,
         "n_frames": n_frames,
@@ -1140,6 +1165,12 @@ def main():
                              "this still spans the whole sequence for 1/N the runtime. Needed on long "
                              "sequences (TUM fr2 has 3670 windows) where a full pass exceeds 2h and "
                              "the 24g watchdog cancels it for low GPU-memory utilisation.")
+    parser.add_argument("--batch_phase", type=int, default=0,
+                        help="Process windows CONGRUENT TO THIS mod --batch_stride instead of to "
+                             "0. Use it to align our held-out views with a baseline's frame grid: "
+                             "our window index counts POSE-ASSOCIATED frames while the baselines "
+                             "count raw ones, so two stride-5 grids can intersect in nothing. "
+                             "tools/assoc_phase.py prints the value for a sequence.")
     parser.add_argument("--ply_batch", type=int, default=None,
                         help="Which window's Gaussians to export as PLY. Default = the MIDDLE "
                              "window: the last one sits at the end of the sequence, where the "
@@ -1812,6 +1843,7 @@ def main():
              scale_mult=args.scale_mult,
              image_save_every=args.image_save_every,
              batch_stride=args.batch_stride,
+             batch_phase=args.batch_phase,
              images_only=args.images_only,
              ply_batch=args.ply_batch,
              ply_per_frame=args.ply_per_frame,
