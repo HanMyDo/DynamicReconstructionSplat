@@ -66,6 +66,7 @@ for ROW in "${ROWS[@]}"; do
       --movies_dir "${SRC}" --ours_images "${OURS}" \
       --bonn_rgb "${ROOT}/${SEQ}/rgb" \
       --ours_offset $(( HALF * S )) \
+      --assoc_root "${ROOT}/${SEQ}" \
       --mask_dir "${MO}/${MASK}/${SEQ}/masks" \
       --out "${OUT}" 2>&1 | grep -E "paired|SKIPPED|indexed" \
         | tee "slurm_logs/nf32_${KEY}_${B}_s${S}.txt" || true
