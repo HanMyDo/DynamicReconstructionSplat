@@ -31,9 +31,15 @@ def _assoc_to_raw(root):
         print(f"[assoc] {root} has no rgb.txt/groundtruth.txt -- identity mapping")
         return None
     import sys
-    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from train_temporal_gaussian_head import (parse_tum_rgb_index, parse_tum_groundtruth,
-                                              associate_poses_to_frames)
+    # FROM THE LEAF MIRROR, never from train_temporal_gaussian_head: that module pulls
+    # AnySplat -> Encoder -> jaxtyping -> torch, and this code has to run in whatever
+    # shell is at hand (assoc_phase.py runs at SUBMIT time -- on Nov 29 a base-env
+    # shell turned that ImportError into twelve rows of "NO pairable phase" and
+    # submitted nothing). tests/test_tum_assoc_no_drift.py keeps the mirror identical
+    # to the training module's copy, so this is the same definition, not a re-derivation.
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from tum_assoc import (parse_tum_rgb_index, parse_tum_groundtruth,
+                           associate_poses_to_frames)
     raw = sorted(n for n in os.listdir(os.path.join(root, "rgb"))
                  if os.path.splitext(n)[1].lower() in (".png", ".jpg", ".jpeg"))
     pos = {n: i for i, n in enumerate(raw)}

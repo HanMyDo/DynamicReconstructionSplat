@@ -94,11 +94,26 @@ for S in ${RUNGS}; do
     # THE PHASE. Derived from the association and from the frames the baseline
     # ACTUALLY rendered, so a baseline re-run at a different window_step cannot
     # leave this stale. No phase => no pairable frames => do not burn the GPU.
-    PH=$(python tools/assoc_phase.py --root "${ROOT}/${SEQ}" --num_frames 32 \
-           --frame_stride "${S}" --movies_dir "${HOME}/NeoVerse/out/nf32_${KEY}_s${S}" \
-           2>/dev/null | awk '/^ *--batch_phase/{print $2" "$4}')
+    # ⚠️ KEEP STDERR. This line used to end in `2>/dev/null`, so when the submitting
+    # shell had the base conda env and assoc_phase.py died importing jaxtyping, all
+    # TWELVE rows printed "found NO pairable phase" and nothing was submitted -- an
+    # environment error wearing a data conclusion's clothes. assoc_phase.py now needs
+    # numpy and nothing else, and exit 2 is its ONLY way of saying "no phase works".
+    PH_OUT=$(python tools/assoc_phase.py --root "${ROOT}/${SEQ}" --num_frames 32 \
+               --frame_stride "${S}" \
+               --movies_dir "${HOME}/NeoVerse/out/nf32_${KEY}_s${S}" 2>&1)
+    PH_RC=$?
+    PH=$(printf '%s\n' "${PH_OUT}" | awk '/^ *--batch_phase/{print $2" "$4}')
     if [ -z "${PH}" ]; then
-      echo "  SKIP ${KEY} s${S}: tools/assoc_phase.py found NO pairable phase"; continue; fi
+      if [ "${PH_RC}" -eq 2 ]; then
+        echo "  SKIP ${KEY} s${S}: no phase lands on the baseline's grid -- see its table"
+      else
+        echo "  ⛔ ${KEY} s${S}: assoc_phase.py FAILED (exit ${PH_RC}). This says NOTHING"
+        echo "     about the data. Last lines of its output:"
+        printf '%s\n' "${PH_OUT}" | tail -4 | sed 's/^/       /'
+      fi
+      continue
+    fi
     PHASE="${PH%% *}"; NPAIR="${PH##* }"   # not `set --`: that clobbers $1..
     echo "  ${KEY} s${S}  frames=${NF_SEQ}  --batch_phase ${PHASE} (${NPAIR} pairable)"
     n=$((n + 1))
