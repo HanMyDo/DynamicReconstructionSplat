@@ -35,7 +35,14 @@ TUM="${HOME}/data/tum"
 A512="output_dyn_masks_precomputed_cs512_r518_st3_fs1_m6_flow_otsu2_glob_samvid_gvid"
 A256="output_dyn_masks_precomputed_cs256_r518_st3_fs1_m6_flow_otsu2_glob_samvid_gvid_an16"
 A128="output_dyn_masks_precomputed_cs128_r518_st3_fs1_m6_flow_otsu2_glob_samvid_gvid_an16"
-cd "${REPO}"; mkdir -p slurm_logs "cmp_${TAG}"
+cd "${REPO}"; mkdir -p "slurm_logs/score_${TAG}" "cmp_${TAG}"
+# ⚠️ THE LOGS GO IN A PER-TAG DIRECTORY, and the table is parsed from exactly that
+# directory. They used to be flat `slurm_logs/nf32_<key>_<base>_s<S>.txt` with no tag
+# in the name, so a smoke run at 3 paired frames, the real run at 59, and the old
+# published ladder ALL wrote the same file -- and because the table is built by
+# globbing those files, a sequence that failed in the real run would quietly leave
+# the smoke row standing in the final table, reading n=3 and nobody the wiser.
+LOGD="slurm_logs/score_${TAG}"
 
 # seq | baseline key | data root | mask set
 ROWS=(
@@ -69,7 +76,7 @@ for ROW in "${ROWS[@]}"; do
       --assoc_root "${ROOT}/${SEQ}" \
       --mask_dir "${MO}/${MASK}/${SEQ}/masks" \
       --out "${OUT}" 2>&1 | grep -E "paired|SKIPPED|indexed" \
-        | tee "slurm_logs/nf32_${KEY}_${B}_s${S}.txt" || true
+        | tee "${LOGD}/nf32_${KEY}_${B}_s${S}.txt" || true
     # NOTE the pair step WRITES the log and the score step APPENDS to it: the
     # "paired N" count lives in the pairing output, and the table needs it in the
     # same file it parses, or every row reports n=?.
@@ -78,12 +85,12 @@ for ROW in "${ROWS[@]}"; do
       --gt_dir "${OUT}/gt" --a "${OUT}/ours" --a_panels 2 --a_label ours \
       --b "${OUT}/movies" --b_label "${LABEL}" \
       --mask_dir "${OUT}/mask" --lpips \
-      2>&1 | tee -a "slurm_logs/nf32_${KEY}_${B}_s${S}.txt"
+      2>&1 | tee -a "${LOGD}/nf32_${KEY}_${B}_s${S}.txt"
   done
 done
 
 # ---- one table, parsed from the logs so it cannot disagree with them --------
-S="${S}" python - "${TAG}" <<'PY'
+S="${S}" LOGD="${LOGD}" python - "${TAG}" <<'PY'
 import glob, re, sys
 tag = sys.argv[1]
 row_re = re.compile(r'^(overall|dynamic|static|LPIPS|SSIM)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+([+-]\d+\.\d+)')
@@ -91,7 +98,8 @@ pair_re = re.compile(r'paired (\d+) frames')
 recs = {}
 import os
 S = os.environ.get("S", "4")
-for f in sorted(glob.glob(f"slurm_logs/nf32_*_s{S}.txt")):
+LOGD = os.environ["LOGD"]        # this tag's logs ONLY -- see the note at the top
+for f in sorted(glob.glob(f"{LOGD}/nf32_*_s{S}.txt")):
     key = f.split("nf32_", 1)[1].rsplit(f"_s{S}.txt", 1)[0]
     seq, base = key.rsplit("_", 1)
     d = recs.setdefault((seq, base), {})
