@@ -80,6 +80,18 @@ SAMPLE="--batch_stride 5"
 NF=16          # 16-frame window, as every published ladder rung
 STRIDE=8       # the 4 s rung (baseline seconds = STRIDE / 2)
 
+# ONLY / OLD_DIR / NEW_DIR: compare an ARBITRARY pair of mask sets on ONE sequence,
+# instead of the hardcoded Oct-15 old-vs-new rows. Everything else -- the neutral
+# config, the PNG guard, the area guard, both arms in one allocation -- is unchanged,
+# which is the point: a new mask question gets the protocol that is already trusted
+# rather than a fresh one-off sbatch with its own mistakes.
+#   ONLY=halfsphere OLD_DIR=..._an16_ctl NEW_DIR=..._an16_veto0p08w10 \
+#     NEUTRAL=1 EVAL_DATE=veto ./chain_mask_ab.sh
+# ⚠️ MAX_AREA still applies to NEW_DIR. Raise it deliberately (MAX_AREA=0.5) if the
+# pair you are comparing is legitimately above it -- the adopted removing_obstructing_box
+# set is 0.466 -- but never silently: that guard caught a 2.5x runaway on crowd.
+ONLY="${ONLY:-}"
+
 # seq | chunk | old mask set | new mask set | data root | intrinsics
 ROWS=(
 "rgbd_bonn_balloon|512|output_dyn_masks_precomputed_cs512_r518_st3_fs1_m6_otsu2_glob|output_dyn_masks_precomputed_cs512_r518_st3_fs1_m6_flow_otsu2_glob_samvid_gvid|${BONN}|bonn"
@@ -93,6 +105,8 @@ ROWS=(
 n_ok=0; n_skip=0; SKIPPED=""
 for ROW in "${ROWS[@]}"; do
   IFS='|' read -r SEQ CHUNK OLDM NEWM ROOT INTR <<< "${ROW}"
+  case "${SEQ}" in *${ONLY}*) ;; *) continue ;; esac
+  OLDM="${OLD_DIR:-${OLDM}}"; NEWM="${NEW_DIR:-${NEWM}}"
   NFRAMES=$(ls "${ROOT}/${SEQ}/rgb"/*.png "${ROOT}/${SEQ}/rgb"/*.jpg 2>/dev/null | wc -l)
   N_OLD=$(ls "${MO}/${OLDM}/${SEQ}/masks"/*.png 2>/dev/null | wc -l)
   N_NEW=$(ls "${MO}/${NEWM}/${SEQ}/masks"/*.png 2>/dev/null | wc -l)
@@ -122,8 +136,12 @@ for ROW in "${ROWS[@]}"; do
 
   # Both arms in ONE allocation so they share the model load and cannot drift
   # apart through a cluster change between two separate jobs.
-  EVAL_DATE="${TAG}" sbatch --job-name=mab --dependency=singleton \
-    --time=08:00:00 --gres=gpu:1 \
+  # JOBNAME/NGPU: join an existing singleton group instead of forming a second one.
+  # Slurm hands out cards a running job already occupies and a gpu:1 job cannot route
+  # around it (cgroup-isolated) -- that cost 6 OOM'd jobs once. JOBNAME=lad NGPU=2 queues
+  # this behind whatever `lad` work is already running rather than beside it.
+  EVAL_DATE="${TAG}" sbatch --job-name="${JOBNAME:-mab}" --dependency=singleton \
+    --time=08:00:00 --gres=gpu:"${NGPU:-1}" \
     --export=ALL,DATA_ROOT="${ROOT}",INTRINSICS="${INTR}" \
     slurm_probe_hex.sh baseline "${MO}/${OLDM}" "${SEQ}" "${NF}" "${STRIDE}" 0 99999 \
       "old=${F} ${SAMPLE} --dyn_mask_dir ${MO}/${OLDM}" \
