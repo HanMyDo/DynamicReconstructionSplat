@@ -1,0 +1,119 @@
+#!/bin/bash
+# =============================================================================
+# THE CONTROLLED ABLATION AT A CHOSEN SPAN: our dynamics handling, on vs off.
+#
+# WHY A SECOND RUN OF AN ABLATION WE ALREADY HAVE. `rb2` measured ours-vs-van at
+# stride 4 (a 4.1 s window) and is a strong table -- +3.39 dB, 7/7 sequences,
+# 92.5% of 10016 paired samples. But the BASELINE claim lives at 8-16 s, and at
+# 4.1 s we are only at parity with NeoVerse. So the lead ablation currently sits
+# next to the headline instead of supporting it, and a reader is entitled to ask
+# whether the mechanism still pays where we claim to win. This answers that.
+#
+# ⚠️ WINDOW COUNT IS THE WHOLE BALLGAME. windows = NWIN / batch_stride, so the
+# default NWIN=250 at batch_stride 5 gives 50 windows x 32 views = 1600 paired
+# samples per sequence, matching rb2. The FIRST attempt at this ablation (`rb`,
+# NWIN=20 -> FOUR windows) read crowd +0.03 dB and looked like a null; the same
+# two arms at 50 windows read +1.61. Do not lower NWIN to save time -- a sparse
+# ablation is a different number, not a faster one.
+#
+# ⚠️ SEQUENCE LENGTH CAPS THE RUNG: a row needs 31*S + NWIN + 10 frames. At
+# S=8 with the default NWIN that is 508, so only crowd(928), removing(963),
+# tum_xyz(859) and halfsphere(1067) qualify -- which is exactly the four-sequence
+# set the baseline table uses. balloon(439), sync2(358) and both Dynamic Replica
+# scenes(300) are too short and are SKIPPED, not silently run on a few windows.
+# They remain covered by the s4 table; say so rather than implying 7 sequences.
+#
+# ⛔ NO --batch_phase HERE, and that is not an oversight. The phase exists to
+# align OUR window index with an EXTERNAL baseline's frame index. Both arms of an
+# ablation are our own code scoring the identical (window, view) grid, so the
+# join is exact by construction. Adding a phase would shift both arms equally and
+# change nothing except the frames covered.
+#
+# ⭐ BOTH ARMS RUN IN ONE JOB. slurm_probe_hex.sh takes any number of `name=flags`
+# specs after its seven positional arguments and runs them in sequence, so the two
+# arms share one allocation, one card and one model load. That halves the job count
+# and removes "it ran on a different GPU" as an explanation for any difference.
+#
+# ⚠️ ONE CARD, ONE JOB AT A TIME. --gres=gpu:1 and --dependency=singleton on the
+# shared `lad` name. We were asked to stop holding GPUs we do not compute on; see
+# the header of slurm_gpu_env.sh before widening either.
+#
+# USAGE:  ./chain_ablation.sh              # stride 8
+#         DRY=1 ./chain_ablation.sh        # print the plan only
+#         RUNGS="8 16" ./chain_ablation.sh
+#         ONLY=crowd ./chain_ablation.sh
+# =============================================================================
+set -uo pipefail
+DRY="${DRY:-0}"
+RUNGS="${RUNGS:-8}"
+ONLY="${ONLY:-}"             # substring filter on the sequence KEY
+TAGP="${TAGP:-ab}"           # EVAL_DATE prefix -> tag `ab8`, dirs *_ab8
+START="${START:-10}"         # matches rb2, so the two spans cover the same region
+NWIN="${NWIN:-250}"          # ⛔ 250/5 = 50 windows. See the warning above.
+REPO="${REPO:-${HOME}/DynamicReconstructionSplat}"
+MO="${HOME}/data/mask_out"
+BONN="${HOME}/data/bonn/rgbd_bonn_dataset"
+TUM="${HOME}/data/tum"
+A256="output_dyn_masks_precomputed_cs256_r518_st3_fs1_m6_flow_otsu2_glob_samvid_gvid_an16"
+A128="output_dyn_masks_precomputed_cs128_r518_st3_fs1_m6_flow_otsu2_glob_samvid_gvid_an16"
+cd "${REPO}"; mkdir -p slurm_logs
+
+# TREATMENT: the adopted config, byte-identical to the ladder's F.
+OURS="--per_frame_dynamic --dyn_conf_opacity 4.0 --track_dynamic --dyn_motion_knn 8 \
+--dyn_motion_strict --dyn_motion_pred_bandwidth 1.5 --dyn_motion_tracker raft \
+--dyn_motion_max_disp_mult 3.0 --dyn_opacity_comp 1.0 --bg_color 1 1 1 \
+--eval_loo --dyn_unsupported static --dyn_opacity_gain 4 --dyn_unsup_gain 0.25 \
+--render_max_scale_frac 0.011 --image_size 392 518 --batch_stride 5 \
+--dyn_nearest_source 4 --image_views 16 --src_window_dyn 8"
+
+# CONTROL: the SAME system with the dynamics group switched off -- only the shared
+# evaluation flags remain. Recovered from output_probe_frozen_van_crowd_rb2's own
+# eval_config.json rather than written from memory, so the two tables compare the
+# same control. tools/make_ablation_table.py re-derives and prints this diff from
+# the runs themselves; if it ever shows a flag you did not expect, believe it.
+VAN="--eval_loo --bg_color 1 1 1 --render_max_scale_frac 0.011 \
+--image_size 392 518 --batch_stride 5 --image_views 16"
+
+# seq | key | root | intrinsics | mask
+ROWS=(
+"rgbd_bonn_crowd|crowd|${BONN}|bonn|${A256}"
+"rgbd_bonn_removing_obstructing_box|removing|${BONN}|bonn|${A256}"
+"rgbd_dataset_freiburg3_walking_xyz|tum_xyz|${TUM}|tum_fr3|${A256}"
+"rgbd_dataset_freiburg3_walking_halfsphere|tum_halfsphere|${TUM}|tum_fr3|${A128}"
+)
+
+sub () { [ "${DRY}" = "1" ] && { echo "    DRY: $*" >&2; echo "0"; return; }; sbatch --parsable "$@"; }
+
+for S in ${RUNGS}; do
+  n=0
+  echo "=== ablation stride ${S}  (span $(awk -v s=${S} 'BEGIN{printf "%.1f", 31*s/30}') s, $(( NWIN / 5 )) windows)"
+  for ROW in "${ROWS[@]}"; do
+    IFS='|' read -r SEQ KEY ROOT INTR MASK <<< "${ROW}"
+    case "${KEY}" in *${ONLY}*) ;; *) continue ;; esac
+    NF_SEQ=$(ls "${ROOT}/${SEQ}/rgb"/*.png "${ROOT}/${SEQ}/rgb"/*.jpg 2>/dev/null | wc -l)
+    NMASK=$(ls "${MO}/${MASK}/${SEQ}/masks"/*.png 2>/dev/null | wc -l)
+    if [ "${NF_SEQ}" -eq 0 ] || [ "${NMASK}" -lt "${NF_SEQ}" ]; then
+      echo "  SKIP ${KEY}: frames=${NF_SEQ} masks=${NMASK}"; continue; fi
+    NEED=$(( 31 * S + NWIN + START ))
+    if [ "${NEED}" -gt "${NF_SEQ}" ]; then
+      echo "  SKIP ${KEY} s${S}: needs ${NEED} frames, has ${NF_SEQ}"; continue; fi
+    echo "  ${KEY} s${S}  frames=${NF_SEQ}  -> both arms in one job"
+    n=$((n + 1))
+    EVAL_DATE="${TAGP}${S}" sub --job-name=lad --dependency=singleton --time=08:00:00 \
+      --gres=gpu:1 --export=ALL,DATA_ROOT="${ROOT}",INTRINSICS="${INTR}" \
+      slurm_probe_hex.sh baseline "${MO}/${MASK}" "${SEQ}" 32 "${S}" "${START}" "${NWIN}" \
+      "ours=${OURS}" "van=${VAN}" >/dev/null
+  done
+  echo "  -> ${n} sequence(s) queued for tag ${TAGP}${S}"
+done
+
+echo "----"
+[ "${DRY}" = "1" ] && echo "DRY RUN -- nothing submitted." && exit 0
+cat <<MSG
+When the jobs finish, build the table (no GPU, instant):
+
+  python3 tools/make_ablation_table.py --tag ${TAGP}${RUNGS// /} --out RESULTS_ablation_${TAGP}${RUNGS// /}.md
+
+It refuses any row whose two arms disagree about the window grid, and prints the
+recovered definition of \`van\` above the table.
+MSG
