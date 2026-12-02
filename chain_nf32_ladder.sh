@@ -46,6 +46,9 @@ RUNGS="${RUNGS:-8 12 16}"
 # OURS_ONLY: the baselines' renders are frame-named and were never affected by the
 # pairing bug, so a re-render of our arm alone is a complete fix and costs 1/3.
 OURS_ONLY="${OURS_ONLY:-0}"
+ONLY="${ONLY:-}"             # substring filter on the sequence KEY, e.g. ONLY=tum_xyz
+MAXW="${MAXW:-60}"           # baseline --max_windows. Lower it for a quick look;
+                             # ⛔ a row below ~50 paired frames is not quotable.
 TAGP="${TAGP:-lad}"          # EVAL_DATE prefix; change it to keep old renders
 START="${START:-0}"          # window range; 0 + 300 covers all 60 baseline windows
 NWIN="${NWIN:-300}"
@@ -83,6 +86,7 @@ for S in ${RUNGS}; do
   echo "=== rung stride ${S}  (span $(awk -v s=${S} 'BEGIN{printf "%.1f", 31*s/30}') s)"
   for ROW in "${ROWS[@]}"; do
     IFS='|' read -r SEQ KEY ROOT INTR MASK MAXS <<< "${ROW}"
+    case "${KEY}" in *${ONLY}*) ;; *) continue ;; esac
     [ "${S}" -gt "${MAXS}" ] && { echo "  skip ${KEY}: rung ${S} > max ${MAXS}"; continue; }
     NF_SEQ=$(ls "${ROOT}/${SEQ}/rgb"/*.png "${ROOT}/${SEQ}/rgb"/*.jpg 2>/dev/null | wc -l)
     NMASK=$(ls "${MO}/${MASK}/${SEQ}/masks"/*.png 2>/dev/null | wc -l)
@@ -99,9 +103,15 @@ for S in ${RUNGS}; do
     # TWELVE rows printed "found NO pairable phase" and nothing was submitted -- an
     # environment error wearing a data conclusion's clothes. assoc_phase.py now needs
     # numpy and nothing else, and exit 2 is its ONLY way of saying "no phase works".
+    # Score against the baseline's ACTUALLY rendered frames when they exist. On a BRAND
+    # NEW rung they do not yet, and assoc_phase then falls back to the assumed grid
+    # `half + window_step*k` -- which is exactly what the baseline arms submitted below
+    # will render (--window_step 5, held-out = w + 16*stride). Passing a non-existent
+    # directory instead would find zero frames and report "no phase lands on the grid".
+    NVD="${HOME}/NeoVerse/out/nf32_${KEY}_s${S}"
+    [ -d "${NVD}" ] && MD="--movies_dir ${NVD}" || MD=""
     PH_OUT=$(python tools/assoc_phase.py --root "${ROOT}/${SEQ}" --num_frames 32 \
-               --frame_stride "${S}" \
-               --movies_dir "${HOME}/NeoVerse/out/nf32_${KEY}_s${S}" 2>&1)
+               --frame_stride "${S}" ${MD} 2>&1)
     PH_RC=$?
     PH=$(printf '%s\n' "${PH_OUT}" | awk '/^ *--batch_phase/{print $2" "$4}')
     if [ -z "${PH}" ]; then
@@ -131,7 +141,7 @@ for S in ${RUNGS}; do
         --wrap ". /opt/miniforge3/etc/profile.d/conda.sh; conda activate neoverse; \
 cd ${REPO}; . ./slurm_gpu_env.sh; python tools/neoverse_bonn_loo.py \
 --seq_dir ${ROOT}/${SEQ} --out \${HOME}/NeoVerse/out/nf32_${KEY}_s${S} \
---frames 32 --stride ${S} --window_step 5 --max_windows 60")
+--frames 32 --stride ${S} --window_step 5 --max_windows ${MAXW}")
     IDS="${IDS}:${J}"
 
     case "${SEQ}" in dynrep_*) ;; *)
@@ -141,7 +151,7 @@ cd ${REPO}; . ./slurm_gpu_env.sh; python tools/neoverse_bonn_loo.py \
           --wrap ". /opt/miniforge3/etc/profile.d/conda.sh; conda activate movies; \
 . ${REPO}/slurm_gpu_env.sh; cd \${HOME}/MoVieS; python ${REPO}/tools/movies_bonn_loo.py \
 --seq_dir ${ROOT}/${SEQ} --out \${HOME}/MoVieS/out/nf32_${KEY}_s${S} \
---frames 32 --stride ${S} --window_step 5 --max_windows 60 --poses vggt --intrinsics ${INTR}")
+--frames 32 --stride ${S} --window_step 5 --max_windows ${MAXW} --poses vggt --intrinsics ${INTR}")
       IDS="${IDS}:${J}" ;;
     esac
   done
