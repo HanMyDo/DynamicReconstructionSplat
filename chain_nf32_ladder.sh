@@ -129,13 +129,13 @@ for S in ${RUNGS}; do
     n=$((n + 1))
 
     J=$(EVAL_DATE="${TAGP}${S}" sub --job-name=lad --dependency=singleton --time=08:00:00 \
-        --gres=gpu:2 --export=ALL,DATA_ROOT="${ROOT}",INTRINSICS="${INTR}" \
+        --gres=gpu:1 --export=ALL,DATA_ROOT="${ROOT}",INTRINSICS="${INTR}" \
         slurm_probe_hex.sh baseline "${MO}/${MASK}" "${SEQ}" 32 "${S}" "${START}" "${NWIN}" \
         "ours=${F} --batch_phase ${PHASE}")
     IDS="${IDS}:${J}"
     [ "${OURS_ONLY}" = "1" ] && continue
 
-    J=$(sub --job-name=lad --dependency=singleton --partition=gpu --gres=gpu:2 \
+    J=$(sub --job-name=lad --dependency=singleton --partition=gpu --gres=gpu:1 \
         --cpus-per-task=8 --time=04:00:00 \
         --output="slurm_logs/nv_${KEY}_s${S}_%j.out" --error="slurm_logs/nv_${KEY}_s${S}_%j.out" \
         --wrap ". /opt/miniforge3/etc/profile.d/conda.sh; conda activate neoverse; \
@@ -145,7 +145,7 @@ cd ${REPO}; . ./slurm_gpu_env.sh; python tools/neoverse_bonn_loo.py \
     IDS="${IDS}:${J}"
 
     case "${SEQ}" in dynrep_*) ;; *)
-      J=$(sub --job-name=lad --dependency=singleton --partition=gpu --gres=gpu:2 \
+      J=$(sub --job-name=lad --dependency=singleton --partition=gpu --gres=gpu:1 \
           --cpus-per-task=8 --time=04:00:00 \
           --output="slurm_logs/mv_${KEY}_s${S}_%j.out" --error="slurm_logs/mv_${KEY}_s${S}_%j.out" \
           --wrap ". /opt/miniforge3/etc/profile.d/conda.sh; conda activate movies; \
