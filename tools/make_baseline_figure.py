@@ -35,8 +35,19 @@ NICE = {"crowd": "Bonn crowd", "removing": "Bonn removing box",
         "tum_xyz": "TUM walking xyz", "tum_halfsphere": "TUM walking halfsphere"}
 # span = (nf - 1) * stride / 30 fps at nf32. Derived from the tag's trailing digits
 # so a new tag prefix (fx16, pair16, ...) does not silently caption itself "?".
+def _stride(tag):
+    """The rung's stride, from the tag's digits.
+
+    ⚠️ This used to be `tag.replace("lad", "")`, which silently produced "fx16" as a
+    stride the moment the ladder was re-run under a different prefix -- the cmp
+    directory then never matched and every sequence printed "skip". Derive it the same
+    way _span does, so a new prefix cannot break the lookup.
+    """
+    return "".join(c for c in tag if c.isdigit())
+
+
 def _span(tag, nf=32):
-    d = "".join(c for c in tag if c.isdigit())
+    d = _stride(tag)
     return f"{(nf - 1) * int(d) / 30:.1f} s" if d else "?"
 PRETTY = {"neoverse": "NeoVerse", "movies": "MoVieS"}
 INK, SUB, BG = (245, 245, 245), (255, 214, 102), (17, 17, 17)
@@ -113,7 +124,7 @@ def build(cells, out_path, height=270, gap=6):
 def mode_sequences(args):
     """One row per sequence: GT | ours | baseline, at a single horizon."""
     base = PRETTY.get(args.baseline, args.baseline)
-    stride = args.tag.replace("lad", "")
+    stride = _stride(args.tag)
     cells, lines = [], []
     for seq in args.sequences:
         d = os.path.join(args.root, f"cmp_{args.tag}", f"{seq}_{args.baseline}_s{stride}")
@@ -145,7 +156,7 @@ def mode_horizons(args):
     base = PRETTY.get(args.baseline, args.baseline)
     cells, lines = [], []
     for tag in args.tags:
-        stride = tag.replace("lad", "")
+        stride = _stride(tag)
         d = os.path.join(args.root, f"cmp_{tag}", f"{args.sequence}_{args.baseline}_s{stride}")
         if not os.path.isdir(d):
             print(f"  skip {tag}: no {d}")
@@ -174,8 +185,8 @@ def main():
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", default=".", help="repo root holding cmp_<tag>/")
     ap.add_argument("--mode", choices=["sequences", "horizons"], default="sequences")
-    ap.add_argument("--tag", default="lad16", help="sequences mode: cmp_<tag>")
-    ap.add_argument("--tags", nargs="+", default=["lad8", "lad12", "lad16"],
+    ap.add_argument("--tag", default="fx16", help="sequences mode: cmp_<tag>")
+    ap.add_argument("--tags", nargs="+", default=["fx4", "fx8", "fx12", "fx16"],
                     help="horizons mode: the rungs, shortest first")
     ap.add_argument("--sequence", default="tum_xyz", help="horizons mode: which sequence")
     ap.add_argument("--sequences", nargs="+", default=SEQS)
