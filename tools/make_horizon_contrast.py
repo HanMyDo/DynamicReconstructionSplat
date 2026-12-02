@@ -94,8 +94,12 @@ def build_row(root, tag, seq, frame, fnt, fnt_s, fnt_r):
     w = sum(p.width for p in panels) + GAP
     row = Image.new("RGB", (w, RBAR + panels[0].height), BG)
     dr = ImageDraw.Draw(row)
-    dr.text((9, 7), f"{span:.1f} s window", fill=ACC, font=fnt_r)
-    dr.text((9 + 130, 8), f"neighbouring source frames {gap:.2f} s apart", fill=SUB, font=fnt_s)
+    head = f"{span:.1f} s window"
+    dr.text((9, 7), head, fill=ACC, font=fnt_r)
+    # Measure, never assume: "16.5 s window" is wider than "4.1 s window" and a fixed
+    # offset put the note on top of it.
+    dr.text((9 + dr.textlength(head, font=fnt_r) + 16, 10),
+            f"neighbouring source frames {gap:.2f} s apart", fill=SUB, font=fnt_s)
     x = 0
     for p in panels:
         row.paste(p, (x, RBAR))
