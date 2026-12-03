@@ -57,11 +57,45 @@ Per sequence:
   `src_window_dyn 8`, `dyn_unsupported static` with `dyn_unsup_gain 0.25`, and the
   three opacity knobs (`dyn_opacity_gain 4`, `dyn_conf_opacity 4.0`,
   `dyn_opacity_comp 1.0` — the last is inert in `F`).
-  ⚠️ **This arm does not separate the sampling fixes from the opacity knobs**, and
-  the project's standing note classifies the opacity knobs as bandaids and the
-  sampling changes as real fixes. One more arm — `gate` plus the sampling group,
-  opacity off — would split it. Until that runs, do not attribute the +0.79 to
-  either half.
+  That step was split by the `fix` arm — see the next section.
+
+## The split: `fix` (jobs 5940/5941)
+
+`SPLIT=1`, same tag, same grid, 1600 samples per sequence. `fix` = `gate` plus
+`dyn_nearest_source 4`, `src_window_dyn 8`, `dyn_unsupported static` and
+`dyn_unsup_gain 0.25`, with **the three opacity knobs off**.
+
+| step | flags changed | overall | dynamic | static | SSIM | LPIPS | win rate |
+|---|---|---|---|---|---|---|---|
+| `gate` → `fix` | the sampling / policy group | **−0.29** (1/2) | **−1.41** | +0.24 | +0.0045 | −0.0064 | 29% |
+| `fix` → `ours` | `dyn_opacity_gain 4`, `dyn_conf_opacity 4.0` (+ inert `dyn_opacity_comp`) | **+1.09** (2/2) | **+3.63** | −0.23 | +0.0087 | −0.0079 | 83% |
+
+(The two steps sum to +0.80, matching the +0.79 measured directly.)
+
+⛔ **The obvious reading of this table is wrong.** It looks like the flags the
+project classified as *real fixes* are net negative and the ones classified as
+*opacity bandaids* carry the whole gain. The renders say what actually happened.
+
+**crowd w225 — ground truth has two people.** `gate` renders both as translucent
+washes. **`fix` deletes the left person entirely** and leaves the right one a
+partial blue blob, on a noticeably cleaner background. `ours` renders **both people
+recognisably** — cream sweater and dark jeans on the left, dark blue top on the
+right — near their true positions. **tum_xyz w35** is the same story: `fix` has the
+crispest static of the three and **no visible person at all**; `ours` has the man's
+head, beard, shirt and legs in roughly the right place.
+
+⭐⭐ **`dyn_unsup_gain 0.25` and `dyn_opacity_gain 4` are a matched pair, not a
+bandaid stacked on a fix.** The first cuts unrelocatable dynamic Gaussians to a
+quarter weight; the second multiplies dynamic opacity back up by four. The `fix`
+arm applied the cut *without* its counterweight, so every mover went faint — hence
+−1.41 dynamic and +0.24 static, which is exactly the signature of "the movers
+disappeared and took their smear with them".
+
+⇒ **The decomposition bottoms out at `gate` → `ours` as a unit.** Splitting that
+group along the real-fix / bandaid line is not a valid cut, because its members
+cancel pairwise. A valid next cut would be `gate` plus `dyn_nearest_source 4` and
+`src_window_dyn 8` only, leaving both the unsupported policy and the opacity gain
+at their defaults. That arm has not been run.
 
 ## Renders — they agree, and they explain the table
 
