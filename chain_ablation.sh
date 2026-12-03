@@ -44,6 +44,7 @@
 #         ONLY=crowd ./chain_ablation.sh
 #         COMPONENTS=1 TAGP=cmp ./chain_ablation.sh   # five arms, the decomposition
 #         SPLIT=1 TAGP=cmp ./chain_ablation.sh       # the `fix` arm, same tag
+#         SAMP=1 TAGP=cmp ./chain_ablation.sh        # the `samp` arm, same tag
 # =============================================================================
 set -uo pipefail
 DRY="${DRY:-0}"
@@ -129,7 +130,27 @@ GATE_ARM="${SHARED} --per_frame_dynamic ${TRK} --dyn_motion_max_disp_mult 3.0"
 FIX_ARM="${GATE_ARM} --dyn_nearest_source 4 --src_window_dyn 8 \
 --dyn_unsupported static --dyn_unsup_gain 0.25"
 
-if [ "${SPLIT:-0}" = "1" ]; then
+# --- SAMP=1: the only VALID finer cut inside gate -> ours ----------------------
+# `fix` above did NOT cleanly separate fixes from bandaids, because it split a
+# matched pair: --dyn_unsup_gain 0.25 cuts unrelocatable dynamic gaussians to a
+# quarter weight and --dyn_opacity_gain 4 multiplies dynamic opacity back up by
+# four. Applying the cut without its counterweight made every mover faint -- the
+# arm deleted one of crowd w225's two people and rendered none at all on xyz w35,
+# which is where its -1.41 dynamic came from. So that contrast measures the pair
+# being broken, not the value of the sampling flags.
+#
+#   samp  gate + --dyn_nearest_source 4 + --src_window_dyn 8, and NOTHING else:
+#         the unsupported policy stays `drop` and the opacity gain stays 1.0, so
+#         the pair is left intact at its default rather than half-applied.
+#
+# `samp - gate` is then the honest contribution of the two sampling flags: one
+# relocated copy from the nearest source instead of all of them, and a clipped
+# source window for movers. Same tag as the rest, so it joins without re-running.
+SAMP_ARM="${GATE_ARM} --dyn_nearest_source 4 --src_window_dyn 8"
+
+if [ "${SAMP:-0}" = "1" ]; then
+  SPECS=("samp=${SAMP_ARM}")
+elif [ "${SPLIT:-0}" = "1" ]; then
   SPECS=("fix=${FIX_ARM}")
 elif [ "${COMPONENTS}" = "1" ]; then
   SPECS=("van=${VAN}" "pfd=${PFD_ARM}" "trk=${TRK_ARM}" "gate=${GATE_ARM}" "ours=${OURS}")
