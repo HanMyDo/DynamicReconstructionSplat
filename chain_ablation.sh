@@ -42,6 +42,7 @@
 #         DRY=1 ./chain_ablation.sh        # print the plan only
 #         RUNGS="8 16" ./chain_ablation.sh
 #         ONLY=crowd ./chain_ablation.sh
+#         COMPONENTS=1 TAGP=cmp ./chain_ablation.sh   # five arms, the decomposition
 # =============================================================================
 set -uo pipefail
 DRY="${DRY:-0}"
@@ -58,6 +59,19 @@ A256="output_dyn_masks_precomputed_cs256_r518_st3_fs1_m6_flow_otsu2_glob_samvid_
 A128="output_dyn_masks_precomputed_cs128_r518_st3_fs1_m6_flow_otsu2_glob_samvid_gvid_an16"
 cd "${REPO}"; mkdir -p slurm_logs
 
+# SHARED: evaluation flags only, no dynamics. Every arm starts from exactly this,
+# so any difference between arms is the dynamics flags and nothing else. Recovered
+# from output_probe_frozen_van_crowd_rb2's own eval_config.json rather than written
+# from memory, so this table and the rb2 one compare the same control.
+SHARED="--eval_loo --bg_color 1 1 1 --render_max_scale_frac 0.011 \
+--image_size 392 518 --batch_stride 5 --image_views 16"
+
+# The relocation group: find each dynamic gaussian's match in the neighbouring
+# frames with RAFT and move it there. On its own it has no displacement limit.
+TRK="--track_dynamic --dyn_motion_knn 8 --dyn_motion_strict \
+--dyn_motion_pred_bandwidth 1.5 --dyn_motion_tracker raft"
+
+VAN="${SHARED}"
 # TREATMENT: the adopted config, byte-identical to the ladder's F.
 OURS="--per_frame_dynamic --dyn_conf_opacity 4.0 --track_dynamic --dyn_motion_knn 8 \
 --dyn_motion_strict --dyn_motion_pred_bandwidth 1.5 --dyn_motion_tracker raft \
@@ -66,13 +80,39 @@ OURS="--per_frame_dynamic --dyn_conf_opacity 4.0 --track_dynamic --dyn_motion_kn
 --render_max_scale_frac 0.011 --image_size 392 518 --batch_stride 5 \
 --dyn_nearest_source 4 --image_views 16 --src_window_dyn 8"
 
-# CONTROL: the SAME system with the dynamics group switched off -- only the shared
-# evaluation flags remain. Recovered from output_probe_frozen_van_crowd_rb2's own
-# eval_config.json rather than written from memory, so the two tables compare the
-# same control. tools/make_ablation_table.py re-derives and prints this diff from
-# the runs themselves; if it ever shows a flag you did not expect, believe it.
-VAN="--eval_loo --bg_color 1 1 1 --render_max_scale_frac 0.011 \
---image_size 392 518 --batch_stride 5 --image_views 16"
+# --- COMPONENTS=1: five arms instead of two -------------------------------------
+# `ours vs van` proves the mechanism works and says nothing about which part earns
+# it. This decomposes it. The arms are NOT a naive nesting, because the two halves
+# of the mechanism are alternatives rather than a stack:
+#
+#   van   the control: movers reconstructed as ordinary static geometry.
+#   pfd   DELETE: --per_frame_dynamic zeroes the opacity of every gaussian the flow
+#         says moved. Expected to give a clean background and a missing/transparent
+#         person -- the documented "malformed, transparent" failure.
+#   trk   RELOCATE: move them instead, with NO displacement limit. Expected to be
+#         BAD: the displacement tail is what produced the brown wash. This arm is in
+#         the table to show why the clamp exists, not because it is a candidate.
+#   gate  THE MECHANISM: pfd + trk + --dyn_motion_max_disp_mult 3.0. Relocate where
+#         the tracks support it, drop where they do not.
+#         ⚠️ WITHOUT the clamp, pfd+trk is BIT-IDENTICAL to pfd alone -- pfd deletes
+#         exactly the gaussians flow moves. The clamp is what makes this arm a third
+#         thing rather than a duplicate of `pfd`, so it is the one flag that must
+#         never be dropped from it, and `pfd` vs `gate` is the contrast that pays.
+#   ours  the adopted config: gate + the opacity/source refinements that were each
+#         adopted on their own evidence (conf_opacity, opacity_comp, unsupported
+#         static, opacity_gain, unsup_gain, nearest_source 4, src_window_dyn 8).
+#
+# So: van->pfd and van->trk are the two alternatives, pfd->gate is the clamp plus
+# relocation, gate->ours is the refinement group. Four readable steps.
+COMPONENTS="${COMPONENTS:-0}"
+PFD_ARM="${SHARED} --per_frame_dynamic"
+TRK_ARM="${SHARED} ${TRK}"
+GATE_ARM="${SHARED} --per_frame_dynamic ${TRK} --dyn_motion_max_disp_mult 3.0"
+if [ "${COMPONENTS}" = "1" ]; then
+  SPECS=("van=${VAN}" "pfd=${PFD_ARM}" "trk=${TRK_ARM}" "gate=${GATE_ARM}" "ours=${OURS}")
+else
+  SPECS=("ours=${OURS}" "van=${VAN}")
+fi
 
 # seq | key | root | intrinsics | mask
 ROWS=(
@@ -97,12 +137,12 @@ for S in ${RUNGS}; do
     NEED=$(( 31 * S + NWIN + START ))
     if [ "${NEED}" -gt "${NF_SEQ}" ]; then
       echo "  SKIP ${KEY} s${S}: needs ${NEED} frames, has ${NF_SEQ}"; continue; fi
-    echo "  ${KEY} s${S}  frames=${NF_SEQ}  -> both arms in one job"
+    echo "  ${KEY} s${S}  frames=${NF_SEQ}  -> ${#SPECS[@]} arms in one job"
     n=$((n + 1))
     EVAL_DATE="${TAGP}${S}" sub --job-name=lad --dependency=singleton --time=08:00:00 \
       --gres=gpu:1 --export=ALL,DATA_ROOT="${ROOT}",INTRINSICS="${INTR}" \
       slurm_probe_hex.sh baseline "${MO}/${MASK}" "${SEQ}" 32 "${S}" "${START}" "${NWIN}" \
-      "ours=${OURS}" "van=${VAN}" >/dev/null
+      "${SPECS[@]}" >/dev/null
   done
   echo "  -> ${n} sequence(s) queued for tag ${TAGP}${S}"
 done
