@@ -43,6 +43,7 @@
 #         RUNGS="8 16" ./chain_ablation.sh
 #         ONLY=crowd ./chain_ablation.sh
 #         COMPONENTS=1 TAGP=cmp ./chain_ablation.sh   # five arms, the decomposition
+#         SPLIT=1 TAGP=cmp ./chain_ablation.sh       # the `fix` arm, same tag
 # =============================================================================
 set -uo pipefail
 DRY="${DRY:-0}"
@@ -108,7 +109,29 @@ COMPONENTS="${COMPONENTS:-0}"
 PFD_ARM="${SHARED} --per_frame_dynamic"
 TRK_ARM="${SHARED} ${TRK}"
 GATE_ARM="${SHARED} --per_frame_dynamic ${TRK} --dyn_motion_max_disp_mult 3.0"
-if [ "${COMPONENTS}" = "1" ]; then
+
+# --- SPLIT=1: the one arm that splits `gate -> ours` --------------------------
+# The Dec 3 run measured gate->ours at +0.79 overall and +2.23 dynamic, the single
+# largest contribution in the table -- but that step bundles two kinds of flag that
+# the project has deliberately kept apart (see the standing note on judging by
+# renders): the SAMPLING/POLICY changes, each of which removes a cause, and the
+# three OPACITY knobs, which only change how bright a misplaced gaussian is and
+# were all adopted on PSNR deltas alone.
+#
+#   fix   gate + --dyn_nearest_source 4 + --src_window_dyn 8 + --dyn_unsupported
+#         static + --dyn_unsup_gain 0.25.  OPACITY KNOBS OFF.
+#
+# Then `fix - gate` is what the real fixes earn and `ours - fix` is what the
+# bandaids earn, and the thesis can say which. Run it under the SAME TAG as the
+# five-arm job (TAGP=cmp -> ...._cmp8): the grid flags are identical, so the new
+# directory joins straight against the existing gate/ours without re-running them.
+# One arm, ~18 min per sequence.
+FIX_ARM="${GATE_ARM} --dyn_nearest_source 4 --src_window_dyn 8 \
+--dyn_unsupported static --dyn_unsup_gain 0.25"
+
+if [ "${SPLIT:-0}" = "1" ]; then
+  SPECS=("fix=${FIX_ARM}")
+elif [ "${COMPONENTS}" = "1" ]; then
   SPECS=("van=${VAN}" "pfd=${PFD_ARM}" "trk=${TRK_ARM}" "gate=${GATE_ARM}" "ours=${OURS}")
 else
   SPECS=("ours=${OURS}" "van=${VAN}")
