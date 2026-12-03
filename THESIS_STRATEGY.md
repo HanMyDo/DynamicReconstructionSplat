@@ -85,6 +85,43 @@ component frozen and off the shelf. Verifiable from the code, needs no benchmark
 Ground4D runs essentially this pipeline and then 10k optimization steps, and never
 reports what its initialization renders at. **This thesis measures that quantity.**
 
+## ⭐ THE CANONICAL RESULT LINE
+
+Use this wording. It was chosen over the flatter "our training-free method roughly
+keeps up with trained feed-forward methods", which is defensible but concedes the
+bracketed crossing — the best finding in the thesis — to buy a vaguer claim.
+
+> At the field's standard sampling density our training-free pipeline trails two
+> trained feed-forward baselines by under 1 dB (−0.93 vs NeoVerse, −0.50 vs MoVieS).
+> Beyond roughly 6 s of temporal baseline it leads NeoVerse by 2.4–2.8 dB on all four
+> sequences and remains at parity with MoVieS, while performing no training and no
+> per-scene optimization.
+
+The numbers behind it (`RESULTS_horizon.md`, mean over rows with n ≥ 50):
+
+| vs | 1.0 s | 4.1 s | 8.3 s | 12.4 s | 16.5 s |
+|---|---|---|---|---|---|
+| NeoVerse | −0.93 (1/5) | −0.13 (1/3) | +2.35 (4/4) | +2.64 (4/4) | +2.78 (4/4) |
+| MoVieS | −0.50 (2/5) | +1.25 (2/3) | +0.01 (1/4) | +0.24 (2/4) | +0.36 (3/4) |
+
+Conditions attached to it, all of which must travel with the sentence:
+
+- ⚠️ **Say "two trained feed-forward baselines", never "trained feed-forward
+  methods".** n = 2; the plural generalises to a class you did not test.
+- ⚠️ **The rung sets differ** — 5 sequences at 1.0 s, 3 at 4.1 s, 4 at 8.3–16.5 s —
+  so the columns are not all the same scenes. State it once near the table.
+- ⛔ **Do not let "leads" imply better pictures.** At long spans the renders
+  disagree: the +4.2 static on crowd is NeoVerse hallucinating a crowd while we
+  render an empty room. PSNR parity between two different failure modes is not
+  quality parity. See [[renders-say-no-superiority-claim]].
+- ⚠️ **Define "training-free" in the introduction, before a reader defines it less
+  generously**: no training of the dynamics mechanism and no per-scene optimization.
+  The pipeline does build on four frozen pretrained networks (VGGT, AnySplat, RAFT,
+  SAM 2), and that must be visible early. It is the same distinction that makes the
+  Ground4D comparison land.
+- ⭐ Conceding the short-baseline loss is what makes the long-baseline lead
+  credible. It is not a weakness in the sentence; it is the reason it works.
+
 ## Strategy
 
 1. **Open with the ablation.** Largest effect, no competitor, no protocol objection.
