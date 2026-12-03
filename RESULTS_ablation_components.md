@@ -59,43 +59,53 @@ Per sequence:
   `dyn_opacity_comp 1.0` — the last is inert in `F`).
   That step was split by the `fix` arm — see the next section.
 
-## The split: `fix` (jobs 5940/5941)
+## Splitting `gate` → `ours`: the `fix` and `samp` arms
 
-`SPLIT=1`, same tag, same grid, 1600 samples per sequence. `fix` = `gate` plus
-`dyn_nearest_source 4`, `src_window_dyn 8`, `dyn_unsupported static` and
-`dyn_unsup_gain 0.25`, with **the three opacity knobs off**.
+`SPLIT=1` (jobs 5940/5941) and `SAMP=1` (jobs 6022/6023), same tag, same grid,
+1600 samples per sequence. Two extra arms let the +0.79 step be walked in three:
 
 | step | flags changed | overall | dynamic | static | SSIM | LPIPS | win rate |
 |---|---|---|---|---|---|---|---|
-| `gate` → `fix` | the sampling / policy group | **−0.29** (1/2) | **−1.41** | +0.24 | +0.0045 | −0.0064 | 29% |
-| `fix` → `ours` | `dyn_opacity_gain 4`, `dyn_conf_opacity 4.0` (+ inert `dyn_opacity_comp`) | **+1.09** (2/2) | **+3.63** | −0.23 | +0.0087 | −0.0079 | 83% |
+| `gate` → `samp` | `dyn_nearest_source 4`, `src_window_dyn 8` | **−0.36** (1/2) | **−1.61** | +0.22 | +0.0041 | −0.0062 | 27% |
+| `samp` → `fix` | `dyn_unsupported static`, `dyn_unsup_gain 0.25` | +0.07 | +0.20 | +0.02 | +0.0004 | −0.0002 | — |
+| `fix` → `ours` | `dyn_opacity_gain 4`, `dyn_conf_opacity 4.0` | **+1.09** (2/2) | **+3.63** | −0.23 | +0.0087 | −0.0079 | 83% |
 
-(The two steps sum to +0.80, matching the +0.79 measured directly.)
+The three steps sum to +0.80 against the +0.79 measured directly, so the chain is
+internally consistent.
 
-⛔ **The obvious reading of this table is wrong.** It looks like the flags the
-project classified as *real fixes* are net negative and the ones classified as
-*opacity bandaids* carry the whole gain. The renders say what actually happened.
+### What the three steps mean
 
-**crowd w225 — ground truth has two people.** `gate` renders both as translucent
-washes. **`fix` deletes the left person entirely** and leaves the right one a
-partial blue blob, on a noticeably cleaner background. `ours` renders **both people
-recognisably** — cream sweater and dark jeans on the left, dark blue top on the
-right — near their true positions. **tum_xyz w35** is the same story: `fix` has the
-crispest static of the three and **no visible person at all**; `ours` has the man's
-head, beard, shirt and legs in roughly the right place.
+**The unsupported-policy step is inert here** (+0.07 / +0.20, at or near the 0.006 dB
+noise floor once spread over two sequences). `dyn_unsupported static` with
+`dyn_unsup_gain 0.25` neither helps nor hurts at this rung.
 
-⭐⭐ **`dyn_unsup_gain 0.25` and `dyn_opacity_gain 4` are a matched pair, not a
-bandaid stacked on a fix.** The first cuts unrelocatable dynamic Gaussians to a
-quarter weight; the second multiplies dynamic opacity back up by four. The `fix`
-arm applied the cut *without* its counterweight, so every mover went faint — hence
-−1.41 dynamic and +0.24 static, which is exactly the signature of "the movers
-disappeared and took their smear with them".
+**The sampling step costs dynamic quality on its own, and the renders say why.**
+On crowd w225 — ground truth has two people — `gate` renders both as ghostly
+washes over a hazy room; **`samp` loses the left person entirely** and leaves the
+right one a translucent blue streak, on a visibly cleaner background. On tum_xyz
+w35, `samp` has crisp static and **no visible person**. `fix` is indistinguishable
+from `samp` in both, as its +0.07 predicts.
 
-⇒ **The decomposition bottoms out at `gate` → `ours` as a unit.** Splitting that
-group along the real-fix / bandaid line is not a valid cut, because its members
-cancel pairwise. A valid next cut would be `gate` plus `dyn_nearest_source 4` and
-`src_window_dyn 8` only, leaving both the unsupported policy and the opacity gain
-at their defaults. That arm has not been run.
+**The opacity step puts the movers back.** `ours` renders both of crowd's people
+recognisably — cream sweater and dark jeans on the left, dark blue top on the
+right — and gives tum_xyz's man his head, beard, shirt and legs.
+
+⭐⭐⭐ **The matched pair is copy reduction ↔ opacity restoration.**
+`dyn_nearest_source 4` and `src_window_dyn 8` cut how many composited copies each
+mover gets; with fewer copies the accumulated alpha collapses and the mover fades
+out, which is the −1.61. `dyn_opacity_gain 4` and `dyn_conf_opacity 4.0` put that
+alpha back, weighted by track support. Run together they buy what neither buys
+alone: **few copies gives the clean background, boosted confidence-weighted alpha
+gives the solid mover.** `gate` has the opposite trade — many copies at full
+opacity, so both the room and the people are washed out.
+
+⛔ **So the refinement group is not decomposable by single-flag subtraction.** Its
+members interact, and their individual signs depend on what else is on: both
+sampling flags were originally adopted as leave-one-out tests from the full
+configuration, with renders agreeing, and both are negative here when added to
+`gate` with the opacity gain absent. Both measurements are correct; they answer
+different questions. **Report `gate` → `ours` as one refinement group**, and use
+the three-step walk to explain the mechanism rather than to attribute credit.
 
 ## Renders — they agree, and they explain the table
 
