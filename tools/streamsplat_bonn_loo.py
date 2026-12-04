@@ -33,6 +33,11 @@ compressed. So resizing GT to the render size (what this does, never the reverse
 compares like with like. Our own renders take one extra resample on the way in,
 which is a small handicap to us, not to them.
 
+⛔ `--resume checkpoints/streamsplat.safetensors` IS MANDATORY when producing the
+video. `resume` defaults to None and `load_model_weights` ends in
+`load_state_dict(..., strict=False)`, so without it the model runs RANDOMLY
+INITIALISED and emits smooth pastel noise with no error at all.
+
 Usage:
     python tools/streamsplat_bonn_loo.py \
         --video ~/data/streamsplat/crowd_out_gap16/render_video_0.mp4 \
@@ -71,6 +76,18 @@ def main():
     if args.match_images:
         want = {f.stem.split("_")[-1] for f in Path(args.match_images).glob("*.png")}
         print(f"--match_images: {len(want)} stems to keep")
+
+    # ⚠️ splat_inference.py does NOT overwrite: a second run into the same
+    # --output_dir writes render_video_1.mp4 and leaves _0 in place. Extracting the
+    # stale one silently scores the previous run; that cost a round here on Dec 4,
+    # when _0 was a no-weights noise render and _1 was the real one.
+    sibs = sorted(glob(os.path.join(os.path.dirname(args.video), "render_video_*.mp4")))
+    if len(sibs) > 1:
+        newest = max(sibs, key=os.path.getmtime)
+        print(f"⚠️ {len(sibs)} render videos in this dir; newest is "
+              f"{os.path.basename(newest)}, you passed {os.path.basename(args.video)}")
+        if os.path.abspath(newest) != os.path.abspath(args.video):
+            raise SystemExit("pass the newest explicitly, or delete the stale ones")
 
     cap = cv2.VideoCapture(args.video)
     if not cap.isOpened():
