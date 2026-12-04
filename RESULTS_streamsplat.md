@@ -37,14 +37,42 @@ Deltas are ours − StreamSplat; negative LPIPS favours us.
 2. **The overall crossing is bracketed between 0.27 s and 0.53 s**, and the dynamic
    crossing between 0.53 s and 1.07 s. Both are *inside* the measured range rather
    than extrapolated.
-3. **We win SSIM and LPIPS at every rung, including the one where we lose PSNR.**
-   At the matched G=16 we are −1.51 dB but −0.059 LPIPS and +0.099 SSIM.
+3. ⛔⛔ **The SSIM/LPIPS edge at G=16 does NOT survive the renders — do not claim
+   it.** See the render section: at 0.27 s StreamSplat's people are *dramatically*
+   better than ours, not marginally worse. The table says −1.51 overall; the renders
+   say the gap at that rung is much larger than any number here. Our perceptual edge
+   at G=16 is an artefact of their stippling texture and blown background, not of
+   better movers. From G=32 on, SSIM/LPIPS and the renders agree.
 4. ⚠️ **State the matched rung honestly.** At G=16 both methods' nearest input is 8
    frames away and StreamSplat wins PSNR. The claim is not "we beat StreamSplat"; it
    is *"a trained deformation field is excellent inside its training regime and
    collapses outside it, while explicit correspondence is flat."*
 5. ⚠️ Input counts are unmatched, as with every peer: they get 2 anchor frames, we
    get 31. The other runners are unmatched too (MoVieS 12, NeoVerse 15, 4DGT 32).
+
+## ⭐⭐⭐ The renders — they decide, and they split the curve in two
+
+`GT | ours | StreamSplat G=16 | StreamSplat G=128`, crowd frames `000314` and
+`000319` (mask area 0.61), the same frames used for the 4DGT figure.
+
+**At G=16 (0.27 s) StreamSplat is close to perfect.** On `000319` it renders all
+three men crisply — the dark-haired man's face and beard, the knit texture of the
+cream sweater, the blue jacket, the wall socket, the box on the desk. Ours at the
+same frame has the left man as a ghost and the sweater washed out. ⛔ **This is a
+clear, unambiguous loss, larger than the −1.51 overall suggests**, and it is why the
+SSIM/LPIPS column must not be quoted as a win at this rung.
+
+**At G=128 (2.1 s) it collapses completely** — a blue and brown smear with no
+coherent person, while ours is unchanged. Here the renders and the +6.11 agree.
+
+⭐ **The honest caption:** *StreamSplat reconstructs the short-baseline case almost
+perfectly and falls apart as the baseline grows; ours is stable across the whole
+range but never sharp.* That is the real shape of the result, and it is visible in
+one four-panel figure.
+
+⭐ Worth pairing with the 4DGT figure, which uses the **same two frames**: there,
+4DGT renders no people at all. Three methods, one frame set — ours soft, 4DGT
+absent, StreamSplat near-perfect at 0.27 s and a smear at 2.1 s.
 
 ## Traps, both of which cost a round here
 
