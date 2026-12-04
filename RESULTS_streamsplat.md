@@ -14,29 +14,47 @@ because our side was almost certainly self-reprojection rather than leave-one-ou
 | metrics | PSNR only | PSNR overall/dynamic/static + SSIM + LPIPS, our code |
 | grid | ours 448² (the squashed grid), theirs 512x288 | ours 392x518, both scored at 512x288 |
 
-## The table — ours (fixed) vs StreamSplat as its temporal baseline grows
+## The table — all four sequences x four temporal baselines
 
 `--frame_gap G` puts a held-out frame **at most G/2** from an anchor, so that is the
-temporal baseline, not G. Our arm is unchanged at every rung: `F`, `frame_stride 8`,
-whose nearest source frame is also 8 away — so **G=16 is the matched rung**.
+temporal baseline, not G. Our arm is unchanged at every rung (`F`, `frame_stride 8`,
+nearest source also 8 away) — so **G=16 is the matched rung**. Deltas are
+ours − StreamSplat; negative LPIPS favours us.
 
-| G | baseline | ours | StreamSplat | overall | dynamic | static | LPIPS | SSIM | n |
-|---|---|---|---|---|---|---|---|---|---|
-| 16 | 0.27 s | 18.80 | **20.31** | **−1.51** | **−4.14** | +1.13 | −0.0594 | +0.0985 | 46 |
-| 32 | 0.53 s | 18.82 | 17.49 | **+1.33** | −1.56 | +4.13 | −0.1648 | +0.1875 | 48 |
-| 64 | 1.07 s | 18.83 | 14.09 | **+4.74** | +1.96 | +7.53 | −0.2673 | +0.2710 | 49 |
-| 128 | 2.13 s | 18.83 | 12.72 | **+6.11** | +4.81 | +8.37 | −0.2909 | +0.3228 | 49 |
+| sequence | baseline | ours | SS | overall | dynamic | static | LPIPS | SSIM |
+|---|---|---|---|---|---|---|---|---|
+| crowd | 0.27 s | 18.80 | **20.31** | **−1.51** | −4.13 | +1.13 | −0.0590 | +0.0985 |
+| | 0.53 s | 18.82 | 17.49 | +1.33 | −1.56 | +4.13 | −0.1648 | +0.1875 |
+| | 1.07 s | 18.83 | 14.09 | +4.74 | +1.96 | +7.53 | −0.2673 | +0.2711 |
+| | 2.13 s | 18.83 | 12.72 | **+6.11** | +4.81 | +8.37 | −0.2906 | +0.3227 |
+| removing | 0.27 s | 23.10 | **23.64** | **−0.54** | −3.48 | +0.88 | +0.0001 | +0.0995 |
+| | 0.53 s | 23.07 | 20.58 | +2.49 | −0.28 | +4.04 | −0.0760 | +0.1851 |
+| | 1.07 s | 23.07 | 17.81 | +5.26 | +2.72 | +6.74 | −0.1774 | +0.2396 |
+| | 2.13 s | 23.07 | 17.06 | **+6.01** | +3.54 | +7.57 | −0.2237 | +0.2535 |
+| tum_xyz | 0.27 s | 17.46 | 15.43 | +2.03 | −3.31 | +2.51 | −0.0350 | +0.1280 |
+| | 0.53 s | 17.46 | 13.85 | +3.62 | −1.31 | +4.04 | −0.1194 | +0.1843 |
+| | 1.07 s | 17.44 | 12.94 | +4.50 | −0.82 | +4.97 | −0.1674 | +0.2127 |
+| | 2.13 s | 17.46 | 10.88 | **+6.58** | +1.70 | +7.02 | −0.1750 | +0.2600 |
+| tum_halfsphere | 0.27 s | 15.90 | 15.78 | +0.12 | −0.87 | +0.36 | +0.0068 | +0.1570 |
+| | 0.53 s | 15.89 | 13.63 | +2.26 | +1.75 | +2.35 | −0.0895 | +0.2327 |
+| | 1.07 s | 15.89 | 11.90 | +3.99 | +2.29 | +4.29 | −0.1610 | +0.2840 |
+| | 2.13 s | 15.89 | 11.46 | **+4.43** | +3.20 | +4.73 | −0.2121 | +0.2878 |
 
-Deltas are ours − StreamSplat; negative LPIPS favours us.
+Win counts over the 16 cells: **overall 14/16, static 16/16, SSIM 16/16,
+LPIPS 14/16, dynamic 8/16.** The losses are all at the 0.27 s rung.
 
 ## ⭐⭐⭐ What it says
 
-1. **They fall 7.59 dB across the range. We move 0.03 dB.** The September framing was
-   "they degrade 4.6× faster"; measured properly, **we do not degrade at all** —
-   18.80, 18.82, 18.83, 18.83. One number is a slope, the other is a flat line.
-2. **The overall crossing is bracketed between 0.27 s and 0.53 s**, and the dynamic
-   crossing between 0.53 s and 1.07 s. Both are *inside* the measured range rather
-   than extrapolated.
+1. ⭐⭐⭐ **They fall 4.3–7.6 dB across the range (mean 5.76). We move at most
+   0.03 dB.** Ours per sequence: crowd 18.80–18.83, removing 23.07–23.10, xyz
+   17.44–17.46, halfsphere 15.89–15.90. The September framing was "they degrade
+   4.6× faster"; measured properly, **we do not degrade at all**. One number is a
+   slope, the other is a flat line — and the flat line replicates **4/4**.
+2. **The overall crossing is bracketed and inside the measured range on 2 of 4
+   sequences** (crowd and removing, between 0.27 s and 0.53 s). On tum_xyz and
+   tum_halfsphere **we are already ahead at the shortest rung**, so there is no
+   crossing to find. The dynamic crossing sits between 0.53 s and 1.07 s on crowd
+   and removing, between 1.07 s and 2.13 s on xyz, and below 0.53 s on halfsphere.
 3. ⛔⛔ **The SSIM/LPIPS edge at G=16 does NOT survive the renders — do not claim
    it.** See the render section: at 0.27 s StreamSplat's people are *dramatically*
    better than ours, not marginally worse. The table says −1.51 overall; the renders
