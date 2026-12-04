@@ -22,17 +22,25 @@ Cameras are VGGT's, as MoVieS gets — 4DGT requires poses. ⚠️ Asymmetry to 
 
 ## The table
 
-| | ours | 4DGT | ours − 4DGT |
-|---|---|---|---|
-| overall | 18.89 | 17.77 | **+1.12** |
-| **dynamic** | 17.13 | **17.65** | **−0.52** |
-| static | 21.66 | 19.05 | **+2.61** |
-| LPIPS (dyn crop) | **0.3207** | 0.4007 | −0.0799 |
-| SSIM (dyn crop) | **0.7152** | 0.6545 | +0.0607 |
+50 held-out frames per sequence, identical masks both sides.
 
-Mean dynamic pixel fraction 0.226, identical masks both sides.
+| sequence | | overall | dynamic | static | LPIPS | SSIM |
+|---|---|---|---|---|---|---|
+| **crowd** (dyn frac 0.226) | ours | 18.89 | 17.13 | 21.66 | 0.3207 | 0.7152 |
+| | 4DGT | 17.77 | **17.65** | 19.05 | 0.4007 | 0.6545 |
+| | **ours − 4DGT** | **+1.12** | **−0.52** | **+2.61** | −0.0799 | +0.0607 |
+| **removing box** (0.412) | ours | 23.11 | 21.38 | 24.50 | 0.2623 | 0.8528 |
+| | 4DGT | 19.16 | 18.58 | 19.54 | 0.3847 | 0.7265 |
+| | **ours − 4DGT** | **+3.96** | **+2.80** | **+4.96** | −0.1225 | +0.1263 |
 
-## ⭐⭐⭐ The renders invert the dynamic number
+⭐ **The dynamic bucket splits along what is actually inside the mask, and that is
+the whole story of the −0.52.** On `removing_obstructing_box` the mask is a ~40%
+false positive on a *static* cardboard box (`RESULTS_ablation_components.md`), so
+"dynamic" there means static content — and we win it by **+2.80**. On crowd the
+mask contains fast-walking people, 4DGT renders nothing where they are, and PSNR
+pays it for the absence. The sign flips with mask content, not with method quality.
+
+## ⭐⭐⭐ The renders invert the dynamic number (crowd)
 
 Three frames ranked by dynamic area (`000304`, `000314`, `000319`, mask fraction
 0.43–0.61), GT | ours | 4DGT. **All three say the same thing, and it is the
@@ -108,8 +116,15 @@ transformers, mmengine, timm, ujson, pdbr, plyfile, trimesh, h5py, hydra-core.
 `pytorch3d`, `open3d`, `xformers` and `projectaria-tools` are in requirements.txt but
 every use is a function-local import, so none is needed.
 
+## Running it
+
+`./chain_4dgt.sh` submits one batch job per sequence on the shared `lad` name with
+`--dependency=singleton`, each doing all four steps (poses, 4DGT, pair, score) in
+one allocation — the pose cache is written and read inside it, so splitting would
+mean handing a file between queue slots. `ONLY=tum_xyz ./chain_4dgt.sh` for one,
+`DRY=1` to see the plan. One sequence is ~10 min end to end, most of it the VGGT
+pose pass.
+
 ## What is left
 
-Run the other sequences (`removing_obstructing_box`, `tum_xyz`, `tum_halfsphere`)
-the same way, and add 4DGT as a column to the baseline table. One sequence is
-~10 min end to end, most of it the VGGT pose pass.
+`tum_xyz` and `tum_halfsphere`, then a 4DGT column in the baseline table.
