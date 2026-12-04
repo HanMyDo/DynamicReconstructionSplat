@@ -129,7 +129,33 @@ python tools/build_movies_comparison.py --movies_dir ... --ours_images ... --mas
 python tools/compare_masked.py --gt_dir .../gt --a .../ours --a_panels 2 --b .../movies --mask_dir .../mask --lpips
 ```
 
+## ⚠️⚠️ The renders, all four sequences — and what they cost us
+
+`tools/make_peer_figure.py --key <seq>` writes `GT | ours | 4DGT | SS 0.27 s |
+SS 2.13 s`, frames chosen by mask area. In `figs_peers/`.
+
+**The long-baseline win is real and visible**: at 2.13 s StreamSplat is a ghosted
+smear on crowd and removing, and clearly degraded everywhere. The +4.4 to +6.6 at
+that rung is not a metric artefact.
+
+⛔⛔ **But the short-baseline picture is worse for us than the table says, and it is
+the same failure on every sequence: we DELETE the mover and win on the background.**
+- `tum_xyz 000175` — GT has a man in a black t-shirt walking. **Ours renders the
+  room crisply and the man is simply ABSENT.** StreamSplat at 0.27 s renders him
+  sharply, beard and glasses visible. Our +2.03 overall at that rung is entirely
+  static sharpness; the −3.31 dynamic is the man we removed.
+- `tum_halfsphere 000231` — GT has a man in a green checked shirt. **No method
+  renders him**: ours smears, 4DGT ghosts, StreamSplat at 0.27 s washes him out.
+- `crowd 000319` — StreamSplat at 0.27 s is near-photographic (face, beard, knit
+  texture); ours has the left man as a ghost.
+
+⇒ **the honest sentence is about STABILITY, not quality**: *a trained deformation
+field is excellent inside its training regime and collapses outside it; ours is flat
+across an 8× change in temporal baseline but never sharp, and it removes movers it
+cannot relocate.* ⛔ Do not write "we beat StreamSplat" unqualified, and do not lead
+with the dynamic column — the renders will not back it.
+
 ## What is left
 
-The same ladder on a second sequence, and renders at G=16 and G=128 to check the
-curve against the standing rule that renders decide, not metrics.
+The same ladder against the other two peers would need MoVieS and NeoVerse re-run at
+matched baselines; they are currently only at the 8.3 s rung.
