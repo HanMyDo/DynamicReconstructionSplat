@@ -1,0 +1,85 @@
+#!/bin/bash
+# =============================================================================
+# 4DGT as a third feed-forward peer, scored against our cmp8 arms.
+#
+# Two passes per sequence, deliberately in different conda envs: VGGT predicts
+# the cameras in `movies` (which bundles it), 4DGT consumes them in `4dgt`. The
+# full checkpoint is 14.5 GB and runs here WITHOUT flash attention, so putting
+# both models on one card is asking for an OOM that looks like a 4DGT failure.
+#
+# ⚠️ HELD-OUT FRAMES COME FROM OUR RUN (--match_images). A regular grid shares
+# ZERO stems with our cmp8 crowd arm: our eval indexes a pose-filtered frame
+# list, so the two land in different residue classes mod 5. Measured, not feared.
+#
+# ⚠️ --intrinsics MUST match the sequence. The wrong preset is a ~1.4% focal
+# error and a ~10 px principal-point shift handed to the baseline as input.
+#
+# Usage:  ./chain_4dgt.sh              # all four sequences
+#         ONLY=tum_xyz ./chain_4dgt.sh
+#         DRY=1 ./chain_4dgt.sh        # print what it would run
+# =============================================================================
+set -uo pipefail
+
+REPO="${REPO:-${HOME}/DynamicReconstructionSplat}"
+FDGT="${FDGT:-${HOME}/4DGT}"
+BONN="${HOME}/data/bonn/rgbd_bonn_dataset"
+TUM="${HOME}/data/tum"
+MO="${HOME}/data/mask_out"
+TAG="${TAG:-cmp8}"
+STRIDE="${STRIDE:-8}"
+A256="output_dyn_masks_precomputed_cs256_r518_st3_fs1_m6_flow_otsu2_glob_samvid_gvid_an16"
+A128="output_dyn_masks_precomputed_cs128_r518_st3_fs1_m6_flow_otsu2_glob_samvid_gvid_an16"
+
+cd "${REPO}"
+mkdir -p "cmp_4dgt" slurm_logs
+
+# key | our output_probe suffix | sequence dir | intrinsics preset | mask set
+ROWS=(
+"crowd|crowd|${BONN}/rgbd_bonn_crowd|bonn|${A256}"
+"removing|removing_obstructing_box|${BONN}/rgbd_bonn_removing_obstructing_box|bonn|${A256}"
+"tum_xyz|rgbd_dataset_freiburg3_walking_xyz|${TUM}/rgbd_dataset_freiburg3_walking_xyz|tum_fr3|${A256}"
+"tum_halfsphere|rgbd_dataset_freiburg3_walking_halfsphere|${TUM}/rgbd_dataset_freiburg3_walking_halfsphere|tum_fr3|${A128}"
+)
+
+source /opt/miniforge3/etc/profile.d/conda.sh
+
+for ROW in "${ROWS[@]}"; do
+  IFS='|' read -r KEY SUF SEQ INTR MASK <<< "${ROW}"
+  [ -n "${ONLY:-}" ] && [ "${ONLY}" != "${KEY}" ] && continue
+
+  OURS="output_probe_frozen_ours_${SUF}_${TAG}/images"
+  if [ ! -d "${OURS}" ]; then echo "MISSING ours: ${OURS}"; continue; fi
+  if [ ! -d "${SEQ}/rgb" ]; then echo "MISSING seq: ${SEQ}/rgb"; continue; fi
+
+  OUT="${FDGT}/out/loo_${KEY}_m${STRIDE}"
+  NPZ="${FDGT}/poses_${KEY}_m${STRIDE}.npz"
+  echo "=== ${KEY}  intrinsics=${INTR}  -> ${OUT}"
+  [ "${DRY:-0}" = "1" ] && continue
+
+  conda activate movies
+  srun --gres=gpu:1 --time=02:00:00 python tools/fourdgt_bonn_loo.py \
+    --seq_dir "${SEQ}" --out "${OUT}" --poses_npz "${NPZ}" --poses_only \
+    --stride "${STRIDE}" --intrinsics "${INTR}" --match_images "${OURS}" || continue
+
+  conda activate 4dgt
+  srun --gres=gpu:1 --time=02:00:00 python tools/fourdgt_bonn_loo.py \
+    --seq_dir "${SEQ}" --out "${OUT}" --poses_npz "${NPZ}" \
+    --config configs/models/tlod-l3-noflash.py \
+    --stride "${STRIDE}" --intrinsics "${INTR}" --match_images "${OURS}" || continue
+
+  # Pair by stem, then score both sides with OUR metric code under OUR masks.
+  conda activate dynrec
+  CMP="cmp_4dgt/${KEY}"
+  rm -rf "${CMP}"          # a half-paired run leaves files behind
+  python tools/build_movies_comparison.py \
+    --movies_dir "${OUT}" --ours_images "${OURS}" --bonn_rgb "${SEQ}/rgb" \
+    --mask_dir "${MO}/${MASK}/$(basename "${SEQ}")/masks" \
+    --out "${CMP}" 2>&1 | grep -E "paired|SKIPPED|indexed" || true
+
+  srun --gres=gpu:1 --time=00:30:00 python tools/compare_masked.py \
+    --gt_dir "${CMP}/gt" --a "${CMP}/ours" --a_panels 2 --a_label ours \
+    --b "${CMP}/movies" --b_label 4DGT --mask_dir "${CMP}/mask" --lpips \
+    2>&1 | tee "slurm_logs/4dgt_${KEY}.txt"
+done
+
+echo "=== logs in slurm_logs/4dgt_*.txt"
