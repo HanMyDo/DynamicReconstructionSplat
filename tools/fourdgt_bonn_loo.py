@@ -62,6 +62,15 @@ that makes the comparison fair rather than merely convenient:
   ⚠️ State the remaining asymmetry in the writeup: 4DGT and MoVieS are HANDED
   cameras, ours predicts its own and is scored under the harder input condition.
 
+PAIRING: TAKE THE HELD-OUT FRAMES FROM OUR RUN, DO NOT RE-DERIVE THEM.
+`--match_images <our eval's images/>` reads the stems out of `b{batch}_v{view}_{stem}.png`
+and centres one window on each, so both sides hold out the SAME frames by
+construction. Measured on crowd: the natural grid (`window_step 5`, holding out
+every 5th frame from 128) and our cmp8 run share **ZERO** stems, because our eval
+indexes a POSE-FILTERED frame list and the two land in different residue classes
+mod 5. That is the same off-by-phase that once paired 0 frames between our renders
+and MoVieS's. Offset arithmetic can fix it; reading the stems cannot get it wrong.
+
 POSES ARE COMPUTED IN A SEPARATE PASS by default. 4DGT's full checkpoint is 14.5 GB
 and the no-flash-attention fallback (below) is memory-hungry, so co-residing VGGT
 with it is asking for an OOM that looks like a 4DGT failure. `--poses_only` writes
@@ -192,6 +201,10 @@ def main():
                          "divide it. Only used for the up-front check.")
     ap.add_argument("--stride", type=int, default=8, help="frame spacing inside a window")
     ap.add_argument("--window_step", type=int, default=5, help="how far the window slides")
+    ap.add_argument("--match_images", default="",
+                    help="Our eval's images/ dir. Centres one window on each held-out stem "
+                         "found there instead of using a regular grid, so both sides score "
+                         "the SAME frames. Overrides --window_step.")
     ap.add_argument("--max_windows", type=int, default=0, help="0 = whole sequence")
     # See point 6 in the module docstring: both sides must divide 56.
     ap.add_argument("--height", type=int, default=336)
@@ -253,19 +266,52 @@ def main():
             raise SystemExit(f"--poses gt needs {gt_path}; use --poses vggt")
         gt_ts, gt_T = load_tum_poses(str(gt_path))
 
+    span = (args.frames - 1) * args.stride
+    hold = args.frames // 2                     # middle frame is held out
+    if args.match_images:
+        where = {p.stem: i for i, p in enumerate(rgb)}
+        stems = sorted({f.stem.split("_")[-1] for f in Path(args.match_images).glob("*.png")})
+        missing = [t for t in stems if t not in where]
+        starts, dropped = [], []
+        for t in stems:
+            if t in where:
+                st = where[t] - hold * args.stride
+                (starts if 0 <= st <= len(rgb) - 1 - span else dropped).append(st)
+        starts = sorted(starts)
+        print(f"--match_images: {len(stems)} stems -> {len(starts)} windows "
+              f"({len(dropped)} too close to an end, {len(missing)} not in rgb/)")
+        if not starts:
+            raise SystemExit("no stem gave a usable window; check --seq_dir matches "
+                             "the run that produced --match_images")
+    else:
+        starts = list(range(0, len(rgb) - span, args.window_step))
+    if args.max_windows:
+        starts = starts[: args.max_windows]
+    print(f"{len(rgb)} frames -> {len(starts)} windows ({args.frames} frames, "
+          f"stride {args.stride}, step {args.window_step}, hold={hold}, "
+          f"{args.height}x{args.width}, poses={args.poses}, self_recon={args.self_recon})",
+          flush=True)
+
     # Poses cached by a previous --poses_only pass, keyed by window start.
-    grid = np.array([args.frames, args.stride, args.window_step], np.int64)
+    grid = np.array([args.frames, args.stride], np.int64)
+    starts_arr = np.array(starts, np.int64)
     cache = dict(np.load(args.poses_npz)) if (
         args.poses_npz and os.path.exists(args.poses_npz) and not args.poses_only) else None
     if cache is not None:
         got = cache.pop("_grid", None)
+        got_s = cache.pop("_starts", None)
         if got is None or not np.array_equal(got, grid):
             raise SystemExit(
-                f"{args.poses_npz} was written for frames/stride/window_step "
+                f"{args.poses_npz} was written for frames/stride "
                 f"{list(got) if got is not None else 'unknown'}, this run wants "
                 f"{list(grid)}. Each window's cameras are per-FRAME, so a stale cache "
                 f"would hand the model the wrong number of poses. Rebuild with "
                 f"--poses_only.")
+        if got_s is None or not np.array_equal(got_s, starts_arr):
+            raise SystemExit(
+                f"{args.poses_npz} covers {0 if got_s is None else len(got_s)} windows "
+                f"and this run wants {len(starts_arr)} at different starts. Rebuild "
+                f"with --poses_only and the SAME --match_images/--window_step.")
         print(f"loaded {len(cache)} cached windows from {args.poses_npz}")
 
     demo = None
@@ -282,16 +328,6 @@ def main():
     K1 = np.array([[P["fx"] * sx, 0, P["cx"] * sx],
                    [0, P["fy"] * sy, P["cy"] * sy],
                    [0, 0, 1]], np.float32)
-
-    span = (args.frames - 1) * args.stride
-    starts = list(range(0, len(rgb) - span, args.window_step))
-    if args.max_windows:
-        starts = starts[: args.max_windows]
-    hold = args.frames // 2                     # middle frame is held out
-    print(f"{len(rgb)} frames -> {len(starts)} windows ({args.frames} frames, "
-          f"stride {args.stride}, step {args.window_step}, hold={hold}, "
-          f"{args.height}x{args.width}, poses={args.poses}, self_recon={args.self_recon})",
-          flush=True)
 
     n, saved = 0, {}
     for w, s in enumerate(starts):
@@ -372,7 +408,7 @@ def main():
                   f"psnr {p:.2f}", flush=True)
 
     if args.poses_only:
-        np.savez_compressed(args.poses_npz, _grid=grid, **saved)
+        np.savez_compressed(args.poses_npz, _grid=grid, _starts=starts_arr, **saved)
         print(f"wrote {len(saved)} windows of cameras to {args.poses_npz}")
         print("⚠️ this cache is tied to --frames/--stride/--window_step; "
               "rebuild it if any of those change")
