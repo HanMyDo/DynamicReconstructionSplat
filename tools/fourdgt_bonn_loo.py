@@ -76,11 +76,18 @@ apex against a cu124 torch; this cluster is on torch 2.11.0+cu128 (Blackwell), w
 that build is both long and likely to fail. Copy the model config, set both flags
 False, and point `--config` at the copy.
 
-WINDOW SIZE. Default 32 frames to match our nf32 protocol and the matched-input
-baseline table; their native rolling window is 64 (their TEST config loads 128 and
-takes every 2nd as input). ⚠️ Input frame count moves our own numbers a lot
-(matching density erased the nf32 gain once), so whatever is used here must be the
-same count our arm is run at.
+WINDOW SIZE: 33, SO THE MODEL IS GIVEN 32. The encoder splits the time axis into
+`local_split = 4` groups for frame-wise attention
+(`image_encoder_TLoD.forward_global_local_detail`), so THE INPUT FRAME COUNT MUST
+DIVIDE 4 -- a window of 32 leaves 31 inputs after the hold-out and dies inside
+einops. 33 leaves exactly 32, which is also the count our nf32 arm is given, so the
+matching is on the number that matters rather than on the window label. The cost is
+a span of 32*stride instead of 31*stride source frames: 8.5 s against 8.3 s at
+stride 8. Their native rolling window is 64 inputs, also divisible by 4.
+⚠️ Input frame count moves our own numbers a lot (matching density erased the nf32
+gain once), so whatever is used here must be the count our arm is run at.
+⛔ Do NOT "fix" this by setting local_split=1 in the config: it is how the model was
+trained, not a tunable.
 
 RUN, two passes (cluster, GPU for both):
 
@@ -177,8 +184,12 @@ def main():
     ap.add_argument("--config", default="configs/models/tlod-l3.py",
                     help="tlod-l3.py goes with 4dgt_full.pth; tlod.py with 4dgt_1st_stage.pth")
     ap.add_argument("--checkpoint", default="checkpoints/4dgt_full.pth")
-    ap.add_argument("--frames", type=int, default=32,
-                    help="window size INCLUDING the held-out frame; their native is 64")
+    ap.add_argument("--frames", type=int, default=33,
+                    help="window size INCLUDING the held-out frame, so the model sees "
+                         "frames-1. 33 -> 32 inputs, matching our nf32 arm.")
+    ap.add_argument("--local_split", type=int, default=4,
+                    help="`local_split` from the model config; the input frame count must "
+                         "divide it. Only used for the up-front check.")
     ap.add_argument("--stride", type=int, default=8, help="frame spacing inside a window")
     ap.add_argument("--window_step", type=int, default=5, help="how far the window slides")
     ap.add_argument("--max_windows", type=int, default=0, help="0 = whole sequence")
@@ -204,6 +215,14 @@ def main():
                          "hides pose error -- report it alongside LOO, never instead of it.")
     ap.add_argument("--fp32", action="store_true", help="default is bfloat16")
     args = ap.parse_args()
+
+    n_in = args.frames if args.self_recon else args.frames - 1
+    if n_in % args.local_split:
+        raise SystemExit(
+            f"the model is given {n_in} frames, which does not divide local_split="
+            f"{args.local_split}; the encoder's time-axis split would fail inside einops. "
+            f"Use --frames {n_in + args.local_split - n_in % args.local_split + (0 if args.self_recon else 1)}"
+            f" or --self_recon with a multiple of {args.local_split}.")
 
     if args.height % 56 or args.width % 56:
         raise SystemExit(
@@ -235,9 +254,18 @@ def main():
         gt_ts, gt_T = load_tum_poses(str(gt_path))
 
     # Poses cached by a previous --poses_only pass, keyed by window start.
+    grid = np.array([args.frames, args.stride, args.window_step], np.int64)
     cache = dict(np.load(args.poses_npz)) if (
         args.poses_npz and os.path.exists(args.poses_npz) and not args.poses_only) else None
     if cache is not None:
+        got = cache.pop("_grid", None)
+        if got is None or not np.array_equal(got, grid):
+            raise SystemExit(
+                f"{args.poses_npz} was written for frames/stride/window_step "
+                f"{list(got) if got is not None else 'unknown'}, this run wants "
+                f"{list(grid)}. Each window's cameras are per-FRAME, so a stale cache "
+                f"would hand the model the wrong number of poses. Rebuild with "
+                f"--poses_only.")
         print(f"loaded {len(cache)} cached windows from {args.poses_npz}")
 
     demo = None
@@ -344,7 +372,7 @@ def main():
                   f"psnr {p:.2f}", flush=True)
 
     if args.poses_only:
-        np.savez_compressed(args.poses_npz, **saved)
+        np.savez_compressed(args.poses_npz, _grid=grid, **saved)
         print(f"wrote {len(saved)} windows of cameras to {args.poses_npz}")
         print("⚠️ this cache is tied to --frames/--stride/--window_step; "
               "rebuild it if any of those change")
