@@ -14,9 +14,19 @@
 # ⚠️ --intrinsics MUST match the sequence. The wrong preset is a ~1.4% focal
 # error and a ~10 px principal-point shift handed to the baseline as input.
 #
-# Usage:  ./chain_4dgt.sh              # all four sequences
+# SUBMITS one batch job per sequence; it does not compute anything itself, so
+# losing the SSH session cannot kill a run. Each job does all four steps (poses,
+# 4DGT, pair, score) in one allocation, because the pose cache is written and read
+# inside it and a split would have to hand a file between two queue slots.
+#
+# ⚠️ ONE CARD, ONE JOB AT A TIME: --gres=gpu:1 and --dependency=singleton on the
+# shared `lad` name, same as chain_ablation.sh, so these queue behind any ablation
+# that is already running rather than competing with it for the four hex cards.
+#
+# Usage:  ./chain_4dgt.sh              # submit all four sequences
 #         ONLY=tum_xyz ./chain_4dgt.sh
-#         DRY=1 ./chain_4dgt.sh        # print what it would run
+#         DRY=1 ./chain_4dgt.sh        # print the plan, submit nothing
+#         INJOB=crowd bash chain_4dgt.sh   # the body, as the job runs it
 # =============================================================================
 set -uo pipefail
 
@@ -46,6 +56,7 @@ source /opt/miniforge3/etc/profile.d/conda.sh
 for ROW in "${ROWS[@]}"; do
   IFS='|' read -r KEY SUF SEQ INTR MASK <<< "${ROW}"
   [ -n "${ONLY:-}" ] && [ "${ONLY}" != "${KEY}" ] && continue
+  [ -n "${INJOB:-}" ] && [ "${INJOB}" != "${KEY}" ] && continue
 
   OURS="output_probe_frozen_ours_${SUF}_${TAG}/images"
   if [ ! -d "${OURS}" ]; then echo "MISSING ours: ${OURS}"; continue; fi
@@ -53,16 +64,28 @@ for ROW in "${ROWS[@]}"; do
 
   OUT="${FDGT}/out/loo_${KEY}_m${STRIDE}"
   NPZ="${FDGT}/poses_${KEY}_m${STRIDE}.npz"
-  echo "=== ${KEY}  intrinsics=${INTR}  -> ${OUT}"
-  [ "${DRY:-0}" = "1" ] && continue
 
+  # Not inside a job yet: submit one and move on.
+  if [ -z "${INJOB:-}" ]; then
+    echo "=== ${KEY}  intrinsics=${INTR}  -> ${OUT}"
+    if [ "${DRY:-0}" = "1" ]; then continue; fi
+    JID=$(sbatch --parsable --job-name=lad --dependency=singleton \
+      --gres=gpu:1 --cpus-per-task=8 --time=03:00:00 \
+      --output="${REPO}/slurm_logs/4dgt_${KEY}_%j.out" \
+      --error="${REPO}/slurm_logs/4dgt_${KEY}_%j.err" \
+      --wrap "INJOB=${KEY} bash ${REPO}/chain_4dgt.sh")
+    echo "    submitted ${JID}"
+    continue
+  fi
+
+  echo "=== ${KEY}  intrinsics=${INTR}  -> ${OUT}"
   conda activate movies
-  srun --gres=gpu:1 --time=02:00:00 python tools/fourdgt_bonn_loo.py \
+  python tools/fourdgt_bonn_loo.py \
     --seq_dir "${SEQ}" --out "${OUT}" --poses_npz "${NPZ}" --poses_only \
     --stride "${STRIDE}" --intrinsics "${INTR}" --match_images "${OURS}" || continue
 
   conda activate 4dgt
-  srun --gres=gpu:1 --time=02:00:00 python tools/fourdgt_bonn_loo.py \
+  python tools/fourdgt_bonn_loo.py \
     --seq_dir "${SEQ}" --out "${OUT}" --poses_npz "${NPZ}" \
     --config configs/models/tlod-l3-noflash.py \
     --stride "${STRIDE}" --intrinsics "${INTR}" --match_images "${OURS}" || continue
@@ -76,10 +99,14 @@ for ROW in "${ROWS[@]}"; do
     --mask_dir "${MO}/${MASK}/$(basename "${SEQ}")/masks" \
     --out "${CMP}" 2>&1 | grep -E "paired|SKIPPED|indexed" || true
 
-  srun --gres=gpu:1 --time=00:30:00 python tools/compare_masked.py \
+  python tools/compare_masked.py \
     --gt_dir "${CMP}/gt" --a "${CMP}/ours" --a_panels 2 --a_label ours \
     --b "${CMP}/movies" --b_label 4DGT --mask_dir "${CMP}/mask" --lpips \
     2>&1 | tee "slurm_logs/4dgt_${KEY}.txt"
 done
 
-echo "=== logs in slurm_logs/4dgt_*.txt"
+if [ -z "${INJOB:-}" ]; then
+  echo "=== submitted; watch with: squeue -u \$USER   then  slurm_logs/4dgt_*.out"
+else
+  echo "=== done ${INJOB}; table in slurm_logs/4dgt_${INJOB}.txt"
+fi
