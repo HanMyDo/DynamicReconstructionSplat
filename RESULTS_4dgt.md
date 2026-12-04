@@ -20,25 +20,32 @@ mod 5. This is the same off-by-phase that once paired 0 frames against MoVieS.
 Cameras are VGGT's, as MoVieS gets — 4DGT requires poses. ⚠️ Asymmetry to state:
 4DGT and MoVieS are handed cameras, we predict our own.
 
-## The table
+## The table — all four sequences
 
-50 held-out frames per sequence, identical masks both sides.
+50 held-out frames per sequence (tum_xyz scores 33 in the dynamic crop, its masks
+being small), identical masks both sides, both methods given 32 input images.
 
-| sequence | | overall | dynamic | static | LPIPS | SSIM |
+| sequence | dyn frac | overall | dynamic | static | LPIPS | SSIM |
 |---|---|---|---|---|---|---|
-| **crowd** (dyn frac 0.226) | ours | 18.89 | 17.13 | 21.66 | 0.3207 | 0.7152 |
-| | 4DGT | 17.77 | **17.65** | 19.05 | 0.4007 | 0.6545 |
-| | **ours − 4DGT** | **+1.12** | **−0.52** | **+2.61** | −0.0799 | +0.0607 |
-| **removing box** (0.412) | ours | 23.11 | 21.38 | 24.50 | 0.2623 | 0.8528 |
-| | 4DGT | 19.16 | 18.58 | 19.54 | 0.3847 | 0.7265 |
-| | **ours − 4DGT** | **+3.96** | **+2.80** | **+4.96** | −0.1225 | +0.1263 |
+| Bonn crowd | 0.226 | +1.12 | **−0.52** | +2.61 | −0.0799 | +0.0607 |
+| Bonn removing box | 0.412 | +3.96 | +2.80 | +4.96 | −0.1225 | +0.1263 |
+| TUM walking xyz | 0.052 | +1.56 | **−0.97** | +1.86 | −0.0711 | +0.0948 |
+| TUM walking halfsphere | 0.176 | +0.28 | +0.03 | +0.29 | −0.0353 | +0.0617 |
+| **mean** | | **+1.73 (4/4)** | **+0.34** | **+2.43 (4/4)** | **−0.0772 (4/4)** | **+0.0859 (4/4)** |
 
-⭐ **The dynamic bucket splits along what is actually inside the mask, and that is
-the whole story of the −0.52.** On `removing_obstructing_box` the mask is a ~40%
-false positive on a *static* cardboard box (`RESULTS_ablation_components.md`), so
-"dynamic" there means static content — and we win it by **+2.80**. On crowd the
-mask contains fast-walking people, 4DGT renders nothing where they are, and PSNR
-pays it for the absence. The sign flips with mask content, not with method quality.
+Absolutes — crowd 18.89/17.13/21.66 vs 17.77/17.65/19.05; removing
+23.11/21.38/24.50 vs 19.16/18.58/19.54; xyz 17.46/13.20/17.88 vs
+15.90/14.18/16.02; halfsphere 15.89/14.06/16.33 vs 15.61/14.03/16.04.
+
+⭐⭐⭐ **We beat 4DGT on overall PSNR, SSIM and LPIPS on 4 of 4 sequences.** The only
+soft spot is dynamic PSNR, negative on crowd and tum_xyz.
+
+⭐ **And the dynamic sign tracks what is inside the mask, not method quality.** On
+`removing_obstructing_box` the mask is a ~40% false positive on a *static*
+cardboard box (`RESULTS_ablation_components.md`), so "dynamic" there means static
+content — and we win it by +2.80. The two sequences we lose, crowd and tum_xyz, are
+the ones whose masks contain fast-walking people: 4DGT renders nothing where they
+are, and PSNR pays it for the absence. See the renders below.
 
 ## ⭐⭐⭐ The renders invert the dynamic number (crowd)
 
@@ -127,4 +134,4 @@ pose pass.
 
 ## What is left
 
-`tum_xyz` and `tum_halfsphere`, then a 4DGT column in the baseline table.
+A 4DGT column in the baseline table, and the same four sequences at other rungs.
