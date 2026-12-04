@@ -195,6 +195,21 @@ ROWS=(
 "rgbd_bonn_removing_obstructing_box|removing|${BONN}|bonn|${A256}"
 "rgbd_dataset_freiburg3_walking_xyz|tum_xyz|${TUM}|tum_fr3|${A256}"
 "rgbd_dataset_freiburg3_walking_halfsphere|tum_halfsphere|${TUM}|tum_fr3|${A128}"
+# --- the 14 Bonn sequences added Dec 4 2026; masks via chain_bonn_masks.sh ---
+"rgbd_bonn_crowd2|crowd2|${BONN}|bonn|${A256}"
+"rgbd_bonn_crowd3|crowd3|${BONN}|bonn|${A256}"
+"rgbd_bonn_kidnapping_box|kidnapping|${BONN}|bonn|${A256}"
+"rgbd_bonn_kidnapping_box2|kidnapping2|${BONN}|bonn|${A256}"
+"rgbd_bonn_moving_nonobstructing_box|moving_non|${BONN}|bonn|${A256}"
+"rgbd_bonn_moving_nonobstructing_box2|moving_non2|${BONN}|bonn|${A256}"
+"rgbd_bonn_moving_obstructing_box|moving_obs|${BONN}|bonn|${A256}"
+"rgbd_bonn_moving_obstructing_box2|moving_obs2|${BONN}|bonn|${A256}"
+"rgbd_bonn_placing_nonobstructing_box|placing_non|${BONN}|bonn|${A256}"
+"rgbd_bonn_placing_nonobstructing_box2|placing_non2|${BONN}|bonn|${A256}"
+"rgbd_bonn_placing_nonobstructing_box3|placing_non3|${BONN}|bonn|${A256}"
+"rgbd_bonn_placing_obstructing_box|placing_obs|${BONN}|bonn|${A256}"
+"rgbd_bonn_removing_nonobstructing_box|removing_non|${BONN}|bonn|${A256}"
+"rgbd_bonn_removing_nonobstructing_box2|removing_non2|${BONN}|bonn|${A256}"
 )
 
 sub () { [ "${DRY}" = "1" ] && { echo "    DRY: $*" >&2; echo "0"; return; }; sbatch --parsable "$@"; }

@@ -49,6 +49,21 @@ ROWS=(
 "removing|removing_obstructing_box|${BONN}/rgbd_bonn_removing_obstructing_box|bonn|${A256}"
 "tum_xyz|rgbd_dataset_freiburg3_walking_xyz|${TUM}/rgbd_dataset_freiburg3_walking_xyz|tum_fr3|${A256}"
 "tum_halfsphere|rgbd_dataset_freiburg3_walking_halfsphere|${TUM}/rgbd_dataset_freiburg3_walking_halfsphere|tum_fr3|${A128}"
+# --- the 14 Bonn sequences added Dec 4 2026; masks via chain_bonn_masks.sh ---
+"crowd2|crowd2|${BONN}/rgbd_bonn_crowd2|bonn|${A256}"
+"crowd3|crowd3|${BONN}/rgbd_bonn_crowd3|bonn|${A256}"
+"kidnapping|kidnapping_box|${BONN}/rgbd_bonn_kidnapping_box|bonn|${A256}"
+"kidnapping2|kidnapping_box2|${BONN}/rgbd_bonn_kidnapping_box2|bonn|${A256}"
+"moving_non|moving_nonobstructing_box|${BONN}/rgbd_bonn_moving_nonobstructing_box|bonn|${A256}"
+"moving_non2|moving_nonobstructing_box2|${BONN}/rgbd_bonn_moving_nonobstructing_box2|bonn|${A256}"
+"moving_obs|moving_obstructing_box|${BONN}/rgbd_bonn_moving_obstructing_box|bonn|${A256}"
+"moving_obs2|moving_obstructing_box2|${BONN}/rgbd_bonn_moving_obstructing_box2|bonn|${A256}"
+"placing_non|placing_nonobstructing_box|${BONN}/rgbd_bonn_placing_nonobstructing_box|bonn|${A256}"
+"placing_non2|placing_nonobstructing_box2|${BONN}/rgbd_bonn_placing_nonobstructing_box2|bonn|${A256}"
+"placing_non3|placing_nonobstructing_box3|${BONN}/rgbd_bonn_placing_nonobstructing_box3|bonn|${A256}"
+"placing_obs|placing_obstructing_box|${BONN}/rgbd_bonn_placing_obstructing_box|bonn|${A256}"
+"removing_non|removing_nonobstructing_box|${BONN}/rgbd_bonn_removing_nonobstructing_box|bonn|${A256}"
+"removing_non2|removing_nonobstructing_box2|${BONN}/rgbd_bonn_removing_nonobstructing_box2|bonn|${A256}"
 )
 
 source /opt/miniforge3/etc/profile.d/conda.sh
