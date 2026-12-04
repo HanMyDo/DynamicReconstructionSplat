@@ -45,6 +45,7 @@
 #         COMPONENTS=1 TAGP=cmp ./chain_ablation.sh   # five arms, the decomposition
 #         SPLIT=1 TAGP=cmp ./chain_ablation.sh       # the `fix` arm, same tag
 #         SAMP=1 TAGP=cmp ./chain_ablation.sh        # the `samp` arm, same tag
+#         KSWEEP=1 TAGP=sw ./chain_ablation.sh        # src_window_dyn 4/6/8/12
 # =============================================================================
 set -uo pipefail
 DRY="${DRY:-0}"
@@ -148,7 +149,37 @@ FIX_ARM="${GATE_ARM} --dyn_nearest_source 4 --src_window_dyn 8 \
 # source window for movers. Same tag as the rest, so it joins without re-running.
 SAMP_ARM="${GATE_ARM} --dyn_nearest_source 4 --src_window_dyn 8"
 
-if [ "${SAMP:-0}" = "1" ]; then
+# --- KSWEEP=1: tune --src_window_dyn AT nf32, where it was never measured -----
+# `--src_window_dyn` clips how many source frames contribute composited copies of
+# a MOVER (static gaussians are untouched). K=4 was adopted on a sweep run at
+# nf16; the nf32 ladder commit 84f74cd silently rescaled it to 8 and does not
+# mention the change. 8 is the same FRACTION of a 32-frame window, which is a
+# reasonable analogy and is why it went unnoticed -- but the quantity being
+# clipped is a COUNT of splatted copies, and whether the invariant is the count
+# or the fraction is exactly what was never tested. The nf16 sweep found a sharp
+# optimum that trades the two buckets against each other (dyn 4 beat dyn 8 by
+# +0.11 psnr / +0.025 ssim / -0.030 lpips / +1.06 static, while dyn 8 won dynamic
+# by +0.81), and the component ablation makes the sampling pair the biggest lever
+# in the refinement group. So this is the one value in `F` with documented
+# headroom that has never been tuned in the regime we publish in.
+#
+# ONE VARIABLE. Each arm is `F` with K substituted and nothing else touched.
+# K=4 and 6 test the count hypothesis (the nf16 optimum carried over literally),
+# K=12 tests the other direction, and K=8 IS `F` -- it reruns the adopted config
+# in the same allocation, so it doubles as a replication check against the cmp8
+# `ours` arm (expect agreement inside the 0.006 dB noise floor).
+OURS_BASE="${OURS% --src_window_dyn 8}"
+if [ "${OURS_BASE}" = "${OURS}" ]; then
+  echo "ERROR: --src_window_dyn 8 is no longer the last token of OURS;" >&2
+  echo "       the KSWEEP arms would not be single-variable. Fix OURS_BASE." >&2
+  exit 1
+fi
+KS="${KS:-4 6 8 12}"
+
+if [ "${KSWEEP:-0}" = "1" ]; then
+  SPECS=()
+  for _k in ${KS}; do SPECS+=("k${_k}=${OURS_BASE} --src_window_dyn ${_k}"); done
+elif [ "${SAMP:-0}" = "1" ]; then
   SPECS=("samp=${SAMP_ARM}")
 elif [ "${SPLIT:-0}" = "1" ]; then
   SPECS=("fix=${FIX_ARM}")
