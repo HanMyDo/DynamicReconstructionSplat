@@ -54,6 +54,13 @@ ROWS=(
 "rgbd_dataset_freiburg3_walking_halfsphere|tum_halfsphere|${TUM}|${A128}"
 "dynrep_0cde48|dynrep_0cde48|${BONN}|${A512}"
 "dynrep_216ba3|dynrep_216ba3|${BONN}|${A512}"
+# Dec 5 2026. The baseline KEY must match chain_nf32_ladder.sh exactly -- it is
+# what names ~/NeoVerse/out/nf32_<KEY>_s<S> and ~/MoVieS/out/nf32_<KEY>_s<S>,
+# so a mismatch here reports MISSING baseline for renders that do exist.
+"rgbd_bonn_crowd2|crowd2|${BONN}|${A256}"
+"rgbd_bonn_crowd3|crowd3|${BONN}|${A256}"
+"rgbd_bonn_moving_obstructing_box|moving_obs|${BONN}|${A256}"
+"rgbd_bonn_removing_nonobstructing_box|removing_non|${BONN}|${A256}"
 )
 
 for ROW in "${ROWS[@]}"; do
