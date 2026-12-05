@@ -70,7 +70,11 @@ source /opt/miniforge3/etc/profile.d/conda.sh
 
 for ROW in "${ROWS[@]}"; do
   IFS='|' read -r KEY SUF SEQ INTR MASK <<< "${ROW}"
-  [ -n "${ONLY:-}" ] && [ "${ONLY}" != "${KEY}" ] && continue
+  # space-padded word match: ONLY may be a list, and "removing_non" still
+  # never matches "removing_non2" the way a substring test did.
+  if [ -n "${ONLY:-}" ]; then
+    case " ${ONLY} " in *" ${KEY} "*) ;; *) continue ;; esac
+  fi
   [ -n "${INJOB:-}" ] && [ "${INJOB}" != "${KEY}" ] && continue
 
   OURS="output_probe_frozen_ours_${SUF}_${TAG}/images"

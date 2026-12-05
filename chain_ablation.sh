@@ -50,7 +50,7 @@
 set -uo pipefail
 DRY="${DRY:-0}"
 RUNGS="${RUNGS:-8}"
-ONLY="${ONLY:-}"             # EXACT match on the sequence KEY (see below)
+ONLY="${ONLY:-}"             # EXACT key(s), space-separated list ok (see below)
 TAGP="${TAGP:-ab}"           # EVAL_DATE prefix -> tag `ab8`, dirs *_ab8
 START="${START:-10}"         # matches rb2, so the two spans cover the same region
 NWIN="${NWIN:-250}"          # ⛔ 250/5 = 50 windows. See the warning above.
@@ -226,8 +226,11 @@ for S in ${RUNGS}; do
     # output, and make_ablation_table.py globs output_probe_frozen_ours_*_<tag>,
     # so they would have been folded into the mean silently. Exact match also
     # makes this chain agree with chain_4dgt.sh and chain_streamsplat.sh.
-    # ⚠️ ONLY=tum no longer selects both TUM sequences; name them in a loop.
-    [ -n "${ONLY}" ] && [ "${ONLY}" != "${KEY}" ] && continue
+    # ONLY may be a space-separated list; the padding keeps each entry exact,
+    # so "removing_non" still never selects "removing_non2".
+    if [ -n "${ONLY}" ]; then
+      case " ${ONLY} " in *" ${KEY} "*) ;; *) continue ;; esac
+    fi
     NF_SEQ=$(ls "${ROOT}/${SEQ}/rgb"/*.png "${ROOT}/${SEQ}/rgb"/*.jpg 2>/dev/null | wc -l)
     NMASK=$(ls "${MO}/${MASK}/${SEQ}/masks"/*.png 2>/dev/null | wc -l)
     if [ "${NF_SEQ}" -eq 0 ] || [ "${NMASK}" -lt "${NF_SEQ}" ]; then
