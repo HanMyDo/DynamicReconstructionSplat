@@ -70,6 +70,17 @@ BASE="--frame_stride ${STRIDE} --dyn_mask_dir ${MASKS}"
 FLOW="--track_dynamic --dyn_motion_knn 8 --dyn_motion_strict --dyn_motion_pred_bandwidth 1.5 --dyn_motion_tracker raft"
 SEQ_TAG=$(echo ${SEQ} | sed 's/rgbd_bonn_//')
 
+# OPT-IN DATALOADER WORKER OVERRIDE. `WORKERS=0` makes the DataLoader run in the
+# main process, so it never creates a multiprocessing Queue. That matters when
+# /dev/shm is full: the queue's semaphore is 32 bytes, but a full tmpfs refuses
+# even that and the run dies with "OSError: [Errno 28] No space left on device"
+# 30 s in, which reads like a disk problem and is not one. Measured 5 Dec 2026
+# with a colleague's job holding all 189 GB of /dev/shm on hex-4gpu.
+# ⚠️ Deliberately NOT part of `F`: it is an environment workaround, so it must not
+# change the flag string recorded in eval_config.json unless someone asks for it.
+WORKERS_FLAG=""
+[ -n "${WORKERS:-}" ] && WORKERS_FLAG="--num_workers ${WORKERS}"
+
 run () {   # name, extra flags
   local name=$1; shift
   local out="output_probe_${MODE}_${name}_${SEQ_TAG}_${TAG}"
@@ -79,7 +90,7 @@ run () {   # name, extra flags
   python eval_gaussian_head.py --data_dir "${DATA_ROOT}" --dataset_name "${SEQ}" \
     --intrinsics ${INTRINSICS} --num_frames ${NF} --split all \
     --vggt4d_weights_path "${VGGT4D_CKPT}" ${CKPT_FLAG} \
-    --output_dir "${out}" ${BASE} ${WIN} "$@" || echo "FAILED: ${name}"
+    --output_dir "${out}" ${BASE} ${WIN} ${WORKERS_FLAG} "$@" || echo "FAILED: ${name}"
 }
 
 # Beyond the 7 positional args, each remaining arg is a config spec "NAME=FLAGS"
