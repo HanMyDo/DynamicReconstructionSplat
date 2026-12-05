@@ -87,13 +87,16 @@ def main():
     ap.add_argument("--input_dir", required=True, help="flat directory of frames")
     ap.add_argument("--output_dir", required=True)
     ap.add_argument("--model_name", default="vitl", help="matches Options.depth_model_name")
+    ap.add_argument("--num_workers", type=int, default=8,
+                    help="0 when /dev/shm is full -- a worker queue needs a semaphore "
+                         "there, and a full /dev/shm fails it with Errno 28")
     args = ap.parse_args()
 
     ds = FlatFrames(args.input_dir, args.output_dir)
     # batch_size 1: frames keep their native size, so a batch cannot be collated
     # unless every frame is identical in size. Bonn is, but one odd frame would
     # crash a long run late, and depth inference is fast enough that it is moot.
-    dl = DataLoader(ds, batch_size=1, shuffle=False, num_workers=8)
+    dl = DataLoader(ds, batch_size=1, shuffle=False, num_workers=args.num_workers)
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model = DepthAnythingWrapper(args.model_name).to(device).eval()

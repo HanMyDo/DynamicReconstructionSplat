@@ -98,8 +98,18 @@ for ROW in "${ROWS[@]}"; do
   if [ "${HAVE}" != "${NEED}" ]; then
     echo "=== depths ${KEY}: have ${HAVE}, need ${NEED}"
     rm -rf "${DEPTH}"
-    ( cd "${SS}" && python streamsplat_depth_flat.py \
-        --input_dir "${SEQ}/rgb" --output_dir "${DEPTH}" ) || continue
+    # The script runs from inside the StreamSplat checkout (it imports
+    # model.depth_wrapper), so the repo copy is the source of truth and is
+    # pushed over every time -- otherwise a fix here never reaches the run.
+    cp -f "${REPO}/streamsplat_depth_flat.py" "${SS}/streamsplat_depth_flat.py"
+    # WORKERS=0 when /dev/shm is full: the worker queue's semaphore lives there
+    # and a full /dev/shm fails it with Errno 28, which used to be swallowed.
+    if ! ( cd "${SS}" && python streamsplat_depth_flat.py \
+        --input_dir "${SEQ}/rgb" --output_dir "${DEPTH}" \
+        --num_workers "${WORKERS:-8}" ); then
+      echo "FAILED depths ${KEY} -- nothing downstream can run"
+      BAD=1; continue
+    fi
   else
     echo "=== depths ${KEY}: reusing ${HAVE}"
   fi
@@ -111,7 +121,8 @@ for ROW in "${ROWS[@]}"; do
     ( cd "${SS}" && python splat_inference.py \
         --input_frames_path "${SEQ}/rgb" --input_depths_path "${DEPTH}" \
         --output_dir "${OUT}" --frame_gap "${G}" --batch_size 1 \
-        --resume checkpoints/streamsplat.safetensors ) || continue
+        --resume checkpoints/streamsplat.safetensors ) \
+      || { echo "FAILED inference ${KEY} gap ${G}"; BAD=1; continue; }
   done
 
   # ---- extract held-out frames, pair by stem, score -------------------------
@@ -121,11 +132,12 @@ for ROW in "${ROWS[@]}"; do
     OUT="${SSD}/${KEY}_out_gap${G}"
     LOO="${SSD}/loo_${KEY}_g${G}"
     CMP="cmp_ss/${KEY}_g${G}"
-    [ -f "${OUT}/render_video_0.mp4" ] || { echo "MISSING video ${OUT}"; continue; }
+    [ -f "${OUT}/render_video_0.mp4" ] || { echo "MISSING video ${OUT}"; BAD=1; continue; }
     rm -rf "${LOO}" "${CMP}"
     python tools/streamsplat_bonn_loo.py \
       --video "${OUT}/render_video_0.mp4" --seq_dir "${SEQ}" --frame_gap "${G}" \
-      --out "${LOO}" --match_images "${OURS}" || continue
+      --out "${LOO}" --match_images "${OURS}" \
+      || { echo "FAILED loo ${KEY} gap ${G}"; BAD=1; continue; }
     python tools/build_movies_comparison.py \
       --movies_dir "${LOO}" --ours_images "${OURS}" --bonn_rgb "${SEQ}/rgb" \
       --mask_dir "${MO}/${MASK}/$(basename "${SEQ}")/masks" \
@@ -140,5 +152,9 @@ done
 if [ -z "${INJOB:-}" ]; then
   echo "=== submitted; watch with: squeue -u \$USER   then  slurm_logs/ss_*.out"
 else
+  if [ "${BAD:-0}" = "1" ]; then
+    echo "=== FAILED ${INJOB}: a step above did not run; the tables are stale or absent"
+    exit 1
+  fi
   echo "=== done ${INJOB}; tables in slurm_logs/ss_${INJOB}_g*.txt"
 fi
