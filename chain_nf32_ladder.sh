@@ -46,7 +46,7 @@ RUNGS="${RUNGS:-8 12 16}"
 # OURS_ONLY: the baselines' renders are frame-named and were never affected by the
 # pairing bug, so a re-render of our arm alone is a complete fix and costs 1/3.
 OURS_ONLY="${OURS_ONLY:-0}"
-ONLY="${ONLY:-}"             # substring filter on the sequence KEY, e.g. ONLY=tum_xyz
+ONLY="${ONLY:-}"             # EXACT key(s), space-separated list ok, e.g. ONLY=tum_xyz
 MAXW="${MAXW:-60}"           # baseline --max_windows. Lower it for a quick look;
                              # ⛔ a row below ~50 paired frames is not quotable.
 TAGP="${TAGP:-lad}"          # EVAL_DATE prefix; change it to keep old renders
@@ -77,6 +77,15 @@ ROWS=(
 "rgbd_dataset_freiburg3_walking_halfsphere|tum_halfsphere|${TUM}|tum_fr3|${A128}|16"
 "rgbd_bonn_balloon|balloon|${BONN}|bonn|${A512}|12"
 "rgbd_bonn_synchronous2|sync2|${BONN}|bonn|${A512}|8"
+# The four Bonn sequences added Dec 5 2026 -- the only ones of the fourteen
+# unused scenes whose masks are usable (the other ten mask most of the frame,
+# see RESULTS_bonn_masks.md). Max rung is set by length: the chain needs
+# 31*S + NWIN frames, so at the default NWIN=300 removing_non (494 frames)
+# only fits stride 8 if NWIN is dropped to <=246. Use NWIN=240 for it.
+"rgbd_bonn_crowd2|crowd2|${BONN}|bonn|${A256}|16"
+"rgbd_bonn_crowd3|crowd3|${BONN}|bonn|${A256}|16"
+"rgbd_bonn_moving_obstructing_box|moving_obs|${BONN}|bonn|${A256}|8"
+"rgbd_bonn_removing_nonobstructing_box|removing_non|${BONN}|bonn|${A256}|8"
 )
 
 sub () { [ "${DRY}" = "1" ] && { echo "    DRY: $*" >&2; echo "0"; return; }; sbatch --parsable "$@"; }
@@ -86,7 +95,12 @@ for S in ${RUNGS}; do
   echo "=== rung stride ${S}  (span $(awk -v s=${S} 'BEGIN{printf "%.1f", 31*s/30}') s)"
   for ROW in "${ROWS[@]}"; do
     IFS='|' read -r SEQ KEY ROOT INTR MASK MAXS <<< "${ROW}"
-    case "${KEY}" in *${ONLY}*) ;; *) continue ;; esac
+    # EXACT per key, and ONLY may be a space-separated list. This was
+    # `case "${KEY}" in *${ONLY}*)`, a substring test: with crowd2 and crowd3
+    # in the table, ONLY=crowd would silently run all three.
+    if [ -n "${ONLY}" ]; then
+      case " ${ONLY} " in *" ${KEY} "*) ;; *) continue ;; esac
+    fi
     [ "${S}" -gt "${MAXS}" ] && { echo "  skip ${KEY}: rung ${S} > max ${MAXS}"; continue; }
     NF_SEQ=$(ls "${ROOT}/${SEQ}/rgb"/*.png "${ROOT}/${SEQ}/rgb"/*.jpg 2>/dev/null | wc -l)
     NMASK=$(ls "${MO}/${MASK}/${SEQ}/masks"/*.png 2>/dev/null | wc -l)
