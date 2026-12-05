@@ -1,5 +1,8 @@
 # 4DGT: a third feed-forward peer, and the clearest metric/render split yet
 
+*Eight sequences as of Dec 5 2026. The four-sequence version of this table read
++1.73 overall and +0.34 dynamic; both moved, and the dynamic one changed sign.*
+
 4DGT (NeurIPS 2025 spotlight, Meta / Project Aria, arXiv 2506.08015) is a
 feed-forward monocular dynamic reconstructor with no per-scene optimization — the
 same category as us, NeoVerse and MoVieS, and the closest of the three in training
@@ -20,32 +23,54 @@ mod 5. This is the same off-by-phase that once paired 0 frames against MoVieS.
 Cameras are VGGT's, as MoVieS gets — 4DGT requires poses. ⚠️ Asymmetry to state:
 4DGT and MoVieS are handed cameras, we predict our own.
 
-## The table — all four sequences
+## The table — eight sequences
 
-50 held-out frames per sequence (tum_xyz scores 33 in the dynamic crop, its masks
-being small), identical masks both sides, both methods given 32 input images.
+~50 held-out frames per sequence, identical masks on both sides, both methods
+given 32 input images. The four Bonn sequences added Dec 5 are the only ones of
+the fourteen unused Bonn scenes whose masks are usable at all
+(`RESULTS_bonn_masks.md`); the other ten mask most of the frame.
 
 | sequence | dyn frac | overall | dynamic | static | LPIPS | SSIM |
 |---|---|---|---|---|---|---|
-| Bonn crowd | 0.226 | +1.12 | **−0.52** | +2.61 | −0.0799 | +0.0607 |
 | Bonn removing box | 0.412 | +3.96 | +2.80 | +4.96 | −0.1225 | +0.1263 |
+| Bonn removing non-obs box | 0.199 | +2.49 | **−2.68** | **+6.27** | −0.0786 | +0.0655 |
 | TUM walking xyz | 0.052 | +1.56 | **−0.97** | +1.86 | −0.0711 | +0.0948 |
+| Bonn crowd | 0.226 | +1.12 | **−0.52** | +2.61 | −0.0799 | +0.0607 |
+| Bonn crowd3 | 0.270 | +0.49 | **−0.72** | +2.24 | −0.0549 | +0.0417 |
+| Bonn moving box | 0.352 | +0.29 | +0.42 | +0.64 | **+0.0499** | +0.0087 |
 | TUM walking halfsphere | 0.176 | +0.28 | +0.03 | +0.29 | −0.0353 | +0.0617 |
-| **mean** | | **+1.73 (4/4)** | **+0.34** | **+2.43 (4/4)** | **−0.0772 (4/4)** | **+0.0859 (4/4)** |
+| Bonn crowd2 | 0.363 | **−0.05** | **−0.89** | +1.09 | −0.0580 | +0.0359 |
+| **mean** | | **+1.27 (7/8)** | **−0.32 (3/8)** | **+2.49 (8/8)** | **−0.0563 (7/8)** | **+0.0619 (8/8)** |
+
+⭐⭐⭐ **Static PSNR and SSIM are 8/8, overall is 7/8.** Those are the claims that
+survive the larger sample.
+
+⛔⛔ **Dynamic PSNR does not. Its mean is negative (−0.32) and it wins only 3/8.**
+On the first four sequences it read +0.34; the sign flipped when the sample grew,
+so the four-sequence number was sampling luck. 4DGT beats us on dynamic PSNR on
+average, and no write-up should claim otherwise.
+
+⭐ **The dynamic sign tracks what is inside the mask, not method quality.** On
+`removing_obstructing_box` the mask is a ~40% false positive on a *static*
+cardboard box (`RESULTS_ablation_components.md`), so "dynamic" there means static
+content — and we win it by +2.80. Every sequence we lose has a mask containing
+fast-walking people: 4DGT renders nothing where they are, and PSNR pays it for the
+absence. See the renders below.
+
+⭐⭐ The sharpest single case is `removing_nonobstructing_box`: 4DGT's largest
+dynamic win (−2.68) sits against our largest static win (+6.27) on the same
+frames. Our own ablation renders show **both our arms delete the walking person
+in that sequence** (`RESULTS_ablation.md`), so the two findings corroborate: that
+column is measuring who leaves the mask emptier, not who reconstructs motion.
+
+⚠️ `moving_obstructing_box` is the one LPIPS loss (+0.0499). Some of its windows
+are dynfrac-1.00 close-ups of the box pressed against the lens, where every method
+fails completely.
 
 Absolutes — crowd 18.89/17.13/21.66 vs 17.77/17.65/19.05; removing
 23.11/21.38/24.50 vs 19.16/18.58/19.54; xyz 17.46/13.20/17.88 vs
-15.90/14.18/16.02; halfsphere 15.89/14.06/16.33 vs 15.61/14.03/16.04.
-
-⭐⭐⭐ **We beat 4DGT on overall PSNR, SSIM and LPIPS on 4 of 4 sequences.** The only
-soft spot is dynamic PSNR, negative on crowd and tum_xyz.
-
-⭐ **And the dynamic sign tracks what is inside the mask, not method quality.** On
-`removing_obstructing_box` the mask is a ~40% false positive on a *static*
-cardboard box (`RESULTS_ablation_components.md`), so "dynamic" there means static
-content — and we win it by +2.80. The two sequences we lose, crowd and tum_xyz, are
-the ones whose masks contain fast-walking people: 4DGT renders nothing where they
-are, and PSNR pays it for the absence. See the renders below.
+15.90/14.18/16.02; halfsphere 15.89/14.06/16.33 vs 15.61/14.03/16.04;
+crowd2 14.37/12.33/16.56 vs 14.42/13.22/15.47.
 
 ## ⭐⭐⭐ The renders invert the dynamic number (crowd)
 
@@ -129,9 +154,12 @@ every use is a function-local import, so none is needed.
 `--dependency=singleton`, each doing all four steps (poses, 4DGT, pair, score) in
 one allocation — the pose cache is written and read inside it, so splitting would
 mean handing a file between queue slots. `ONLY=tum_xyz ./chain_4dgt.sh` for one,
-`DRY=1` to see the plan. One sequence is ~10 min end to end, most of it the VGGT
-pose pass.
+and `ONLY` also takes a space-separated list (`ONLY="crowd2 crowd3"`), each entry
+still matched exactly so `removing_non` never selects `removing_non2`. `DRY=1`
+shows the plan; a key whose `output_probe_frozen_ours_*` arm is missing is skipped
+with `MISSING ours`, which is how the ten broken-mask Bonn sequences stay out.
+One sequence is ~3-10 min end to end, most of it the VGGT pose pass.
 
 ## What is left
 
-A 4DGT column in the baseline table, and the same four sequences at other rungs.
+A 4DGT column in the baseline table, and the same eight sequences at other rungs.
