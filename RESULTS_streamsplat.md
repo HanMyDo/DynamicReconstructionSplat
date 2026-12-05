@@ -14,7 +14,7 @@ because our side was almost certainly self-reprojection rather than leave-one-ou
 | metrics | PSNR only | PSNR overall/dynamic/static + SSIM + LPIPS, our code |
 | grid | ours 448² (the squashed grid), theirs 512x288 | ours 392x518, both scored at 512x288 |
 
-## The table — all four sequences x four temporal baselines
+## The table — eight sequences x four temporal baselines
 
 `--frame_gap G` puts a held-out frame **at most G/2** from an anchor, so that is the
 temporal baseline, not G. Our arm is unchanged at every rung (`F`, `frame_stride 8`,
@@ -39,22 +39,55 @@ ours − StreamSplat; negative LPIPS favours us.
 | | 0.53 s | 15.89 | 13.63 | +2.26 | +1.75 | +2.35 | −0.0895 | +0.2327 |
 | | 1.07 s | 15.89 | 11.90 | +3.99 | +2.29 | +4.29 | −0.1610 | +0.2840 |
 | | 2.13 s | 15.89 | 11.46 | **+4.43** | +3.20 | +4.73 | −0.2121 | +0.2878 |
+| crowd2 | 0.27 s | 14.38 | **18.57** | **−4.19** | −6.03 | −2.11 | +0.0079 | +0.0039 |
+| | 0.53 s | 14.37 | 14.65 | **−0.29** | −1.90 | +1.48 | −0.0900 | +0.1140 |
+| | 1.07 s | 14.36 | 12.82 | +1.54 | +0.08 | +3.00 | −0.1268 | +0.1362 |
+| | 2.13 s | 14.36 | 11.96 | **+2.40** | +1.43 | +3.61 | −0.1666 | +0.1561 |
+| crowd3 | 0.27 s | 15.80 | **19.00** | **−3.20** | −5.64 | −0.73 | +0.0265 | −0.0008 |
+| | 0.53 s | 15.77 | 16.40 | **−0.62** | −2.80 | +1.76 | −0.0610 | +0.0968 |
+| | 1.07 s | 15.80 | 13.37 | +2.43 | −0.18 | +4.94 | −0.1249 | +0.1693 |
+| | 2.13 s | 15.80 | 11.92 | **+3.88** | +0.77 | +6.58 | −0.1403 | +0.1824 |
+| moving_obs | 0.27 s | 13.88 | **20.30** | **−6.42** | −8.19 | −5.61 | +0.1993 | −0.0779 |
+| | 0.53 s | 13.86 | 16.57 | **−2.71** | −4.23 | −2.26 | +0.0833 | +0.0235 |
+| | 1.07 s | 13.92 | 14.17 | **−0.25** | −2.64 | −0.02 | +0.0208 | +0.0599 |
+| | 2.13 s | 13.92 | 11.83 | **+2.08** | +0.36 | +2.16 | −0.0418 | +0.1214 |
+| removing_non | 0.27 s | 19.83 | **20.77** | **−0.94** | −7.20 | +3.53 | −0.0148 | +0.0254 |
+| | 0.53 s | 20.06 | 17.22 | +2.84 | −3.01 | +6.96 | −0.0997 | +0.1104 |
+| | 1.07 s | 19.97 | 15.57 | +4.40 | −1.44 | +8.08 | −0.1401 | +0.1443 |
+| | 2.13 s | 19.97 | 13.01 | **+6.95** | +0.54 | **+10.78** | −0.1850 | +0.1918 |
 
-Win counts over the 16 cells: **overall 14/16, static 16/16, SSIM 16/16,
-LPIPS 14/16, dynamic 8/16.** The losses are all at the 0.27 s rung.
+Win counts, split by when the sequence was added:
+
+| rows | overall | dynamic | static | SSIM | LPIPS |
+|---|---|---|---|---|---|
+| first four seqs (16) | 14/16 | 8/16 | 16/16 | 16/16 | 14/16 |
+| **four added Dec 5 (16)** | **8/16** | **5/16** | **11/16** | 14/16 | 11/16 |
+| **all eight (32)** | **22/32** | **13/32** | **27/32** | **30/32** | **25/32** |
+
+⛔ **Quote the 32-row counts, not 16/16.** The first four sequences were the easy
+half; static drops from 16/16 to 27/32 and SSIM from 16/16 to 30/32 once the
+sample doubles. Almost every loss is still at the 0.27 s rung, but `moving_obs`
+loses at three of its four rungs.
 
 ## ⭐⭐⭐ What it says
 
-1. ⭐⭐⭐ **They fall 4.3–7.6 dB across the range (mean 5.76). We move at most
-   0.03 dB.** Ours per sequence: crowd 18.80–18.83, removing 23.07–23.10, xyz
-   17.44–17.46, halfsphere 15.89–15.90. The September framing was "they degrade
-   4.6× faster"; measured properly, **we do not degrade at all**. One number is a
-   slope, the other is a flat line — and the flat line replicates **4/4**.
-2. **The overall crossing is bracketed and inside the measured range on 2 of 4
-   sequences** (crowd and removing, between 0.27 s and 0.53 s). On tum_xyz and
-   tum_halfsphere **we are already ahead at the shortest rung**, so there is no
-   crossing to find. The dynamic crossing sits between 0.53 s and 1.07 s on crowd
-   and removing, between 1.07 s and 2.13 s on xyz, and below 0.53 s on halfsphere.
+1. ⭐⭐⭐ **They fall 4.3–8.5 dB across the range. We move at most 0.14 dB.**
+   Ours per sequence: crowd 18.80–18.83, removing 23.07–23.10, xyz 17.44–17.46,
+   halfsphere 15.89–15.90, crowd2 14.36–14.38, crowd3 15.77–15.80, moving_obs
+   13.86–13.92, removing_non 19.83–20.06. Theirs, 0.27 s → 2.13 s: crowd
+   20.31→12.72, removing 23.64→17.06, xyz 15.43→10.88, halfsphere 15.78→11.46,
+   crowd2 18.57→11.96, crowd3 19.00→11.92, moving_obs 20.30→11.83, removing_non
+   20.77→13.01. The September framing was "they degrade 4.6× faster"; measured
+   properly, **we do not degrade at all**. One number is a slope, the other a flat
+   line — and the flat line replicates **8/8**. ⭐ This is the claim to lead with:
+   it is the only one that survives both the larger sample and the renders.
+2. ⚠️ **The crossing point moves per sequence, so do not quote a single
+   baseline for it.** Overall crossings: below 0.27 s on tum_xyz and
+   tum_halfsphere (we are already ahead at the shortest rung), 0.27–0.53 s on
+   crowd, removing and removing_non, 0.53–1.07 s on crowd2 and crowd3, and
+   1.07–2.13 s on moving_obs. That is a four-fold spread in where the curves meet.
+   `moving_obs` is the worst case throughout — it is also the sequence whose
+   windows include dynfrac-1.00 close-ups of the box against the lens.
 3. ⛔⛔ **The SSIM/LPIPS edge at G=16 does NOT survive the renders — do not claim
    it.** See the render section: at 0.27 s StreamSplat's people are *dramatically*
    better than ours, not marginally worse. The table says −1.51 overall; the renders
@@ -129,7 +162,10 @@ python tools/build_movies_comparison.py --movies_dir ... --ours_images ... --mas
 python tools/compare_masked.py --gt_dir .../gt --a .../ours --a_panels 2 --b .../movies --mask_dir .../mask --lpips
 ```
 
-## ⚠️⚠️ The renders, all four sequences — and what they cost us
+## ⚠️⚠️ The renders, the first four sequences — and what they cost us
+
+*(The four sequences added Dec 5 have metrics only; their renders have not been
+read, so nothing below is claimed for them.)*
 
 `tools/make_peer_figure.py --key <seq>` writes `GT | ours | 4DGT | SS 0.27 s |
 SS 2.13 s`, frames chosen by mask area. In `figs_peers/`.
