@@ -33,6 +33,17 @@ def half(root, arm, seq, tag, window, which):
     return im.crop(box)
 
 
+def dynfrac(row):
+    """Masked-dynamic share of the frame.
+
+    The key is absent, not zero, on any view whose mask came out empty -- a
+    quarter of removing_nonobstructing_box is like this, and both arms miss
+    exactly the same rows, so it is the mask talking, not the run. Absent
+    means nothing was called dynamic, so it sorts to the bottom.
+    """
+    return row.get("dyn_frac") or 0.0
+
+
 def busiest_windows(root, seq, tag, arms, n, view):
     """Windows with the most masked-dynamic area, and renders in both arms."""
     rows = {}
@@ -48,7 +59,7 @@ def busiest_windows(root, seq, tag, arms, n, view):
     if not cand:
         raise SystemExit(f"{seq}/{tag}: no window has a saved render in every arm")
     first = arms[0]
-    return sorted(cand, key=lambda k: -rows[first][k]["dyn_frac"])[:n], rows
+    return sorted(cand, key=lambda k: -dynfrac(rows[first][k]))[:n], rows
 
 
 def sheet(root, seq, tag, arms, window, out_dir, rows):
@@ -65,7 +76,7 @@ def sheet(root, seq, tag, arms, window, out_dir, rows):
         x = pad + i * (w + pad)
         draw.text((x + 2, pad + 4), label, fill=(200, 0, 0))
         out.paste(im, (x, pad + hdr))
-    frac = rows[arms[0]][window]["dyn_frac"]
+    frac = dynfrac(rows[arms[0]][window])
     path = os.path.join(out_dir, f"ab_{seq}_{tag}_w{window:04d}_dyn{int(frac * 100):02d}.png")
     out.save(path)
     return path
