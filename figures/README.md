@@ -1,0 +1,44 @@
+# Figure pack
+
+Rendered from the committed comparison directories on the cluster. Every panel
+is a real held-out frame — no frame here was reconstructed from an input view.
+
+Each `panel_*` filename ends in `_dynNN`, the masked dynamic area of that frame
+in per cent. A panel with a low number has little mover in it and is a
+background result, not a dynamics one.
+
+## Use with the caveats
+
+The `panel_*` figures were chosen as **best cases** (`FIGURES_shortlist.md`,
+`tools/rank_frames_by_advantage.py`). Print any of them next to the means in
+`RESULTS_baselines_8seq.md`, never instead of them.
+
+| file | what it shows | safe caption |
+|---|---|---|
+| `panel_A_headline_crowd3_000293` | GT │ ours │ NeoVerse │ MoVieS. Ours renders the grey-sweater man solidly — colour, pose, blue collar, arm, hand. NeoVerse shreds him into comb artifacts with a duplicated head. MoVieS deletes him: empty room. | the headline qualitative figure |
+| `panel_A_headline_crowd3_000288` | the same pattern one frame earlier | shows 000293 is not a fluke |
+| `panel_B_crowd2_vs_movies_000298` | MoVieS leaves large black holes where the two people were | ⚠️ MoVieS only — NeoVerse's person is *sharper* than ours in this frame |
+| `panel_B_crowd_vs_4dgt_000279` | 4DGT renders a see-through ghost, the desk visible through his body | 4DGT only |
+| `panel_B_crowd2_vs_4dgt_000159` | both dissolve the two people into smears, ours less so | ⚠️ StreamSplat at 0.27 s beats us in this frame |
+| `panel_C_trap_removing_non_000153` | **the GT contains no person** — she has left the frame. Ours matches the empty room; NeoVerse hallucinates her. | ⛔ only as "NeoVerse hallucinates a subject after they leave the frame" — never as a dynamics result |
+
+## Not best cases — these two are evidence
+
+| file | what it shows |
+|---|---|
+| `LIMITATION_mask_inversion.png` | Two DyCheck scenes, our mask overlaid in red, recipe verbatim with no retuning. **teddy**: the mask tracks the bear precisely and leaves the jacket, trousers and shoes alone — the detector transfers to a completely different capture style. **space-out**: the mask inverts — the whole wall, the chairs and the floor are flagged, with a rim around the seated man *excluded*. He is sitting still while the camera orbits, so parallax dominates the flow residual. This is the same failure as the ten rejected Bonn sequences, in one legible frame. See `RESULTS_masks.md`. |
+| `VALIDATION_gtmask_equivalence.png` | Dynamic Replica 0cde48, two frames. Columns: GT, ours under **our** masks, ours under **ground-truth** masks, then the two masks. The two renders are indistinguishable; the ablation moves 0.02 dB. See `RESULTS_gtmask_replication.md`. |
+
+## Regenerating
+
+```
+cd ~/DynamicReconstructionSplat
+PY=/data/hanmydo/conda/envs/dynrec/bin/python
+$PY tools/make_peer_panel.py --out-dir figures --title A_headline_crowd3 \
+  --frames 000293.png 000288.png \
+  --cmp NeoVerse=cmp_lad8/crowd3_neoverse_s8 MoVieS=cmp_lad8/crowd3_movies_s8
+```
+
+⚠️ NeoVerse/MoVieS live under `cmp_lad8`, 4DGT and StreamSplat under `cmp_4dgt`
+/ `cmp_ss`. The two groups hold out **disjoint** frames and cannot share a row;
+`make_peer_panel.py` refuses rather than pairing the wrong frames.
