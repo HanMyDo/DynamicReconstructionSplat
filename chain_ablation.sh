@@ -46,6 +46,8 @@
 #         SPLIT=1 TAGP=cmp ./chain_ablation.sh       # the `fix` arm, same tag
 #         SAMP=1 TAGP=cmp ./chain_ablation.sh        # the `samp` arm, same tag
 #         KSWEEP=1 TAGP=sw ./chain_ablation.sh        # src_window_dyn 4/6/8/12
+#         COMPONENTS=1 TAGP=cmp ARMS="pfd trk gate" ./chain_ablation.sh
+#                                           # only the arms that are still missing
 # =============================================================================
 set -uo pipefail
 DRY="${DRY:-0}"
@@ -195,6 +197,32 @@ elif [ "${COMPONENTS}" = "1" ]; then
   SPECS=("van=${VAN}" "pfd=${PFD_ARM}" "trk=${TRK_ARM}" "gate=${GATE_ARM}" "ours=${OURS}")
 else
   SPECS=("ours=${OURS}" "van=${VAN}")
+fi
+
+# --- ARMS="pfd trk gate": run only SOME of the arms the mode defines ----------
+# A component table is built up over weeks, not in one shot. At tag `cmp8`,
+# `ours` and `van` already exist for all eight sequences -- they ARE the lead
+# table -- while `pfd`, `trk` and `gate` exist for only the original four. Re-
+# running the two arms that are already there would burn a card to rewrite
+# byte-identical output, and on a shared machine that is the whole cost of the
+# job for none of the benefit.
+#
+# ⭐ ARMS FILTERS, IT NEVER REDEFINES. The arm strings above are untouched, so an
+# arm run tonight is flag-for-flag the arm run in December and joins the existing
+# ones without re-running them. A name that matches nothing is an error rather
+# than an empty job, because a typo here would otherwise look like a clean run
+# that produced no directories.
+ARMS="${ARMS:-}"
+if [ -n "${ARMS}" ]; then
+  SEL=()
+  for SPEC in "${SPECS[@]}"; do
+    case " ${ARMS} " in *" ${SPEC%%=*} "*) SEL+=("${SPEC}") ;; esac
+  done
+  if [ "${#SEL[@]}" -eq 0 ]; then
+    echo "ERROR: ARMS='${ARMS}' matched none of: ${SPECS[*]%%=*}" >&2
+    exit 1
+  fi
+  SPECS=("${SEL[@]}")
 fi
 
 # seq | key | root | intrinsics | mask
