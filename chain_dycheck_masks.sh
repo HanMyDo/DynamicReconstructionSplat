@@ -38,6 +38,16 @@ SET="output_dyn_masks_precomputed_cs256_r518_st3_fs1_m6_flow_otsu2_glob_samvid_g
 cd "${REPO}"
 mkdir -p slurm_logs
 
+# A bare `python` is not on PATH in a login shell without conda activated, and
+# SCREEN=1 is exactly the thing you run from a plain shell. Resolve it instead
+# of assuming it -- chain_nf32_ladder.sh fails this way with exit 127.
+PY="${PY:-}"
+if [ -z "${PY}" ]; then
+  if command -v python >/dev/null 2>&1; then PY=python
+  elif [ -x /data/hanmydo/conda/envs/dynrec/bin/python ]; then PY=/data/hanmydo/conda/envs/dynrec/bin/python
+  else PY=python3; fi
+fi
+
 # The hand-held camera-0 stream only. Frame counts are that stream, not the
 # three-camera total: the multi-camera scenes ship 0_/1_/2_ and only 0_ moves.
 # Anything under ~350 cannot reach stride 8 at all (31*8 = 248 plus a window
@@ -55,7 +65,7 @@ if [ "${SCREEN:-0}" = "1" ]; then
     IFS='|' read -r KEY SEQ <<< "${ROW}"
     M="${MO}/${SET}/${SEQ}/meta.json"
     if [ ! -f "${M}" ]; then printf '%-14s %10s  %s\n' "${KEY}" "-" "no meta.json yet"; continue; fi
-    python - "${KEY}" "${M}" <<'PY'
+    "${PY}" - "${KEY}" "${M}" <<'PY'
 import json, sys
 key, path = sys.argv[1], sys.argv[2]
 f = json.load(open(path)).get("dyn_fraction_mean")
