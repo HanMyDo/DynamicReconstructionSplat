@@ -69,6 +69,51 @@ overall, and the only negative static). It is also the sequence whose windows
 include dynfrac-1.00 close-ups of the box pressed against the lens, where every
 method fails. It is the honest worst case and should appear in the table.
 
+## ⭐⭐⭐ The renders, all four new sequences — read before quoting any row
+
+`tools/make_peer_panel.py`, frames ranked by masked-dynamic area. Two panels per
+sequence, because the lad8 and cmp8 protocols hold out different phases and share
+no frame: `GT | ours | NeoVerse | MoVieS` and `GT | ours | 4DGT | SS 0.27 s | SS 2.13 s`.
+
+**The table's story is confirmed, and it is not flattering on moving content.**
+
+| | renders the mover? | background |
+|---|---|---|
+| ours | partly (crowd2/crowd3 blobs), **not at all on removing_non** | **sharpest in the set** |
+| NeoVerse | **yes, best of all peers** | speckle and banding artifacts |
+| StreamSplat 0.27 s | **yes, near-photographic** | good |
+| MoVieS | **no — empty room** | clean |
+| 4DGT | **no — empty room** | clean but soft |
+| StreamSplat 2.13 s | no, hex-mesh collapse | collapsed |
+
+- ⭐ **crowd2 / crowd3 confirm the opposite-failure-modes finding directly.**
+  MoVieS renders a completely empty room; NeoVerse renders the people with far
+  more detail than we do but sprays dark speckle across wall and floor. We sit
+  between: background clean, one person solid, the other a blob.
+- ⛔⛔ **`removing_non` is the case that must be stated, not buried.** We score
+  **+2.41 overall and +6.56 static** there — and the renders show **we delete the
+  walking person outright, leaving flat wall, while NeoVerse renders her clearly**
+  (maroon sweater, jeans, visible leg) and StreamSplat at 0.27 s does too. 4DGT
+  deletes her like us. Our margin on that row is background cleanliness, full
+  stop. It is the sharpest "failure mode, not quality" case in the thesis.
+- ⛔ **`moving_obs`: the metric and the render agree that NeoVerse is better.**
+  Their man in blue overalls is sharp and the box keeps its edge line and printed
+  text; we smear the man and wash the box out; MoVieS tears the body into
+  fragments. The −1.63 is real, not an artifact of the mask.
+- ⭐ **The StreamSplat ladder is visible in one panel.** On crowd2 at 0.27 s their
+  render is the best in the row after GT; at 2.13 s it is hex-mesh rubble while
+  ours is unchanged. That panel is the stability claim and the quality caveat in
+  a single figure.
+- ⚠️ Our own new failure: on crowd2 the red-plaid man **loses his colour entirely**
+  and renders as a pale blob. Not a mask problem — the geometry is there, the
+  appearance is not.
+
+### What this licenses
+
+We are the **best background reconstructor** in the feed-forward set and
+competitive overall. We do **not** lead on moving content, and two peers
+(NeoVerse, StreamSplat at short baseline) visibly beat us there. Write that.
+
 ## Relation to the earlier MoVieS claim
 
 `baseline-movies-bonn-poses` recorded the MoVieS result as **dynamic-only**, with
