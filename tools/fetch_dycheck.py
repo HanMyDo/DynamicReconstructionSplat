@@ -14,8 +14,14 @@ per-frame camera/*.json, because our pipeline estimates its own poses -- GT
 poses measured WORSE than VGGT's own. One camera json is kept so the
 intrinsics can be read off.
 
-Writes <out>/<scene>/rgb/*.png, flat, which is the layout the mask precompute
-and the probe both expect.
+Writes <out>/<scene>/rgb/%06d.png, flat, which is the layout the mask
+precompute and the probe both expect.
+
+⚠️ FRAMES ARE RENAMED. DyCheck names them `0_00000.png`, but our stem-based
+pairing and assoc_phase.py read the stem as an integer frame index, so a stem
+with an underscore breaks them silently. Frames are written as a zero-padded
+6-digit index in capture order and `frame_map.txt` records the original name
+against the new one, so nothing is lost.
 """
 import argparse
 import importlib
@@ -104,8 +110,11 @@ def main():
         print(f"{scene}: {len(files)} frames on camera {args.camera} ({args.scale})")
 
         done = 0
-        for fid, name in files:
-            dest = os.path.join(rgb_out, name)
+        mapping = []
+        for idx, (fid, name) in enumerate(files):
+            newname = f"{idx:06d}.png"
+            mapping.append(f"{newname}\t{name}")
+            dest = os.path.join(rgb_out, newname)
             if os.path.exists(dest) and os.path.getsize(dest) > 0:
                 done += 1
                 continue
@@ -115,6 +124,8 @@ def main():
                 print(f"  FAILED {name}")
             if done % 50 == 0:
                 print(f"  {done}/{len(files)}", flush=True)
+        with open(os.path.join(root, "frame_map.txt"), "w") as fh:
+            fh.write("\n".join(mapping) + "\n")
 
         # one camera json, purely to read intrinsics off
         cam = [i for i, n, _ in top if n == "camera"]
