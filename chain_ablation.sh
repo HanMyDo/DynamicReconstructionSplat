@@ -60,6 +60,14 @@ BONN="${HOME}/data/bonn/rgbd_bonn_dataset"
 TUM="${HOME}/data/tum"
 A256="output_dyn_masks_precomputed_cs256_r518_st3_fs1_m6_flow_otsu2_glob_samvid_gvid_an16"
 A128="output_dyn_masks_precomputed_cs128_r518_st3_fs1_m6_flow_otsu2_glob_samvid_gvid_an16"
+
+# Dynamic Replica is the ONLY dataset with per-frame GT foreground masks, so it
+# is the only place the "both arms scored under OUR masks" caveat can be
+# answered. GTMASK=1 swaps the dynrep rows onto the ground-truth set; one
+# variable changes, everything else is identical.
+# ⚠️ Use a DIFFERENT TAGP for the two runs or the output dirs collide.
+# ⚠️ These scenes are 300 frames: stride 8 does not fit. Use RUNGS=4 NWIN=150.
+if [ "${GTMASK:-0}" = "1" ]; then DREP_MASK="gtmask"; else DREP_MASK="${A256}"; fi
 cd "${REPO}"; mkdir -p slurm_logs
 
 # SHARED: evaluation flags only, no dynamics. Every arm starts from exactly this,
@@ -192,6 +200,14 @@ fi
 # seq | key | root | intrinsics | mask
 ROWS=(
 "rgbd_bonn_crowd|crowd|${BONN}|bonn|${A256}"
+# --- Dynamic Replica, converted into the Bonn layout by tools/dynrep_to_bonn.py.
+# `bonn` intrinsics is what the earlier dynrep runs used: only bonn/tum_fr* exist
+# as presets, and it does not matter for us because VGGT predicts its own
+# geometry. It is what blocked MoVieS on this dataset, not us.
+"dynrep_06dcf6|dr_06dcf6|${BONN}|bonn|${DREP_MASK}"
+"dynrep_0cde48|dr_0cde48|${BONN}|bonn|${DREP_MASK}"
+"dynrep_151c87|dr_151c87|${BONN}|bonn|${DREP_MASK}"
+"dynrep_216ba3|dr_216ba3|${BONN}|bonn|${DREP_MASK}"
 "rgbd_bonn_removing_obstructing_box|removing|${BONN}|bonn|${A256}"
 "rgbd_dataset_freiburg3_walking_xyz|tum_xyz|${TUM}|tum_fr3|${A256}"
 "rgbd_dataset_freiburg3_walking_halfsphere|tum_halfsphere|${TUM}|tum_fr3|${A128}"
