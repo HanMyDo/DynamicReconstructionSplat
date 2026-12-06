@@ -21,7 +21,19 @@ from PIL import Image, ImageDraw
 
 
 def load(path):
-    return Image.open(path).convert("RGB")
+    """The image, and for a two-panel `ours/` file only its prediction half.
+
+    compare_masked is called with --a_panels 2, so everything written under
+    `ours/` is gt|pred side by side (1036x392 for a 518x392 render). Pasting it
+    whole puts a second copy of the ground truth in the panel and squeezes our
+    render to half width. A single 4:3 panel has aspect ~1.33 and the doubled
+    one ~2.64, so anything past 2.0 is the doubled form.
+    """
+    im = Image.open(path).convert("RGB")
+    w, h = im.size
+    if w / h > 2.0:
+        im = im.crop((w // 2, 0, w, h))
+    return im
 
 
 def mask_area(path):
