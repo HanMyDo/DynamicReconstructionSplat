@@ -109,7 +109,7 @@ if mode == "rank":
 elif mode == "panel":
     out = sys.argv[2]; gap = int(sys.argv[3]); specs = sys.argv[4:]
     head = ["GROUND TRUTH", "VANILLA (no dynamics)", "OURS", "4DGT",
-            f"StreamSplat g{gap} ({SECS[gap]} s)"]
+            f"StreamSplat g{gap} ({SECS[gap]} s)" + (" [MATCHED]" if gap == 16 else "")]
     sheet = Image.new("RGB", (CW * len(head), (CH + PAD) * len(specs)), "white")
     d = ImageDraw.Draw(sheet)
     for ri, sp in enumerate(specs):
@@ -126,7 +126,12 @@ elif mode == "panel":
 
 else:   # ladder: ours fixed, StreamSplat walking the whole horizon
     out = sys.argv[2]; specs = sys.argv[3:]
-    head = ["GROUND TRUTH", "OURS (8.3 s span)"] + [f"StreamSplat {SECS[g]} s" for g in GAPS]
+    # ⚠️ ONLY the 0.27 s column is a like-for-like comparison: our held-out view is
+    # 8 frames from its nearest source, and so is StreamSplat's at g16. The later
+    # rungs thin THEIR anchors out while ours stays fixed -- the figure shows how
+    # each method degrades as its own baseline grows, not four matched contests.
+    head = ["GROUND TRUTH", "OURS (fixed, 8 frames to nearest source)"] + [
+        f"StreamSplat {SECS[g]} s" + (" [MATCHED]" if g == 16 else "") for g in GAPS]
     sheet = Image.new("RGB", (CW * len(head), (CH + PAD) * len(specs)), "white")
     d = ImageDraw.Draw(sheet)
     for ri, sp in enumerate(specs):
