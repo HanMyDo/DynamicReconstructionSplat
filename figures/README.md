@@ -44,3 +44,20 @@ $PY tools/make_peer_panel.py --out-dir figures --title A_headline_crowd3 \
 ⚠️ NeoVerse/MoVieS live under `cmp_lad8`, 4DGT and StreamSplat under `cmp_4dgt`
 / `cmp_ss`. The two groups hold out **disjoint** frames and cannot share a row;
 `make_peer_panel.py` refuses rather than pairing the wrong frames.
+
+## `SIXWAY_best_all_peers.png` (Dec 7 2026)
+GT | vanilla | ours | 4DGT | NeoVerse | MoVieS on `moving_obs` 153/158/163,
+three consecutive held-out frames. Built after re-running 4DGT on the ladder
+grid, so four peers finally share a row. Caption honestly: ours is the only
+method rendering one undoubled man on a clean room; **NeoVerse's torso is as
+good as ours** and it pays in speckle; 4DGT and MoVieS lose the man.
+
+```
+GRID=ladder ./chain_4dgt.sh          # once, puts 4DGT on the ladder grid
+$PY tools/make_ladder_panel.py rank  # 4DGT now enters the worst-case margin
+$PY tools/make_ladder_panel.py panel figures/SIXWAY_best_all_peers.png \
+  moving_obs:153 moving_obs:158 moving_obs:163
+```
+
+⛔ StreamSplat still cannot join: 512x288 is the only 16:9 render, and
+`compare_masked.py` resizes down to the smallest, which would cost it ~5 dB.

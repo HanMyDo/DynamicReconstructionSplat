@@ -125,3 +125,65 @@ it, and keep it as an example of why the ranking is never the last word.
 frame sets. That is the strongest available evidence that its advantage is the
 scene, not the protocol — it is the sequence to lead the qualitative section
 with. (`crowd3` remains the best ours-vs-vanilla figure.)
+
+
+---
+
+# Dec 7 2026: four peers in ONE row — `figures/SIXWAY_best_all_peers.png`
+
+The two-sheet split above was never a fact about the methods, only about which
+frames each had been **run on**. 4DGT takes its held-out stems from our own run
+(`--match_images`), so `GRID=ladder ./chain_4dgt.sh` re-runs it on the
+phase-aligned grid: `cmp_4dgt/<key>_lad8`, 8 sequences, ~3 min each. The cmp8
+run is kept and untouched — both are valid, they simply hold out different
+frames. **StreamSplat still needs its own sheet**: its 512x288 is the only 16:9
+render, and `compare_masked.py` resizes DOWN to the smallest. NeoVerse and 4DGT
+are both natively 448x336 and MoVieS 518x392, so adding 4DGT does not shrink the
+size the group is scored at.
+
+`tools/make_ladder_panel.py` is now six columns (GT | vanilla | ours | 4DGT |
+NeoVerse | MoVieS) and ranks by masked-dynamic margin as well as full-frame.
+
+## 4DGT CHANGES THE RANKING — it is the binding comparator on many frames
+420 shared frames, 300 banded, **102/300 beat vanilla and all three peers**
+(it was 300/421 against two peers). The previous pick `crowd2 000173` **fell
+from #3 to #10**: 4DGT renders it at 14.75 against NeoVerse's 13.14.
+
+| frame | dyn | worst-case | ours | van | 4DGT | NeoVerse | MoVieS |
+|---|---|---|---|---|---|---|---|
+| crowd2 `000163` | 0.31 | **+3.03** | 17.62 | 12.76 | 14.59 | 13.81 | 14.54 |
+| moving_obs `000153` | 0.72 | **+2.87** | 16.45 | 11.33 | 12.92 | 13.43 | 13.58 |
+| moving_obs `000158` | 0.81 | **+2.81** | 16.40 | 12.48 | 11.87 | 12.55 | 13.58 |
+| crowd2 `000158` | 0.38 | +2.70 | 16.07 | 10.77 | 12.63 | 11.99 | 13.37 |
+| moving_obs `000163` | 0.88 | +2.49 | 15.97 | 13.38 | 11.65 | 13.48 | 12.64 |
+
+## ✅ THE FIGURE: `moving_obs` 153 / 158 / 163
+Three **consecutive held-out frames** of the same man carrying a cardboard box,
+the top-3 full-frame margins on this grid, and the only candidates whose renders
+survive inspection. Per column, consistently across all three rows:
+
+| | what it renders |
+|---|---|
+| vanilla | ghost soup — the man duplicated three or four times, semi-transparent |
+| **ours** | **one man, body and hands solid, on a clean chair/desk/microscope**; head smeared in 153 and 163, best in **158** |
+| 4DGT | the man dissolves into dark mush; the room survives, he does not |
+| NeoVerse | torso as solid as ours, but a **doubled head** and heavy black speckle over wall, chair, floor and box |
+| MoVieS | **the man is gone** in all three — only his hands and the box remain |
+
+`moving_obs 000158` is the single best frame: our man is the only one that is
+both present and undoubled while the background stays clean. It is also #2 on
+the masked-dynamic ranking (+3.33), so it is not a background artefact.
+
+## ⛔ THREE candidates REJECTED on the renders — the ranking is never the last word
+- **`crowd2 000163`, the #1 margin (+3.03), is a background win.** NeoVerse
+  renders that face sharply; **ours doubles and smears it** and adds floating
+  dark blobs. We win on PSNR because NeoVerse speckles the whole room.
+- **`crowd3 000208` (+1.14): the second person is OCCLUDED in GT**, not absent.
+  NeoVerse is not hallucinating him, it places him wrong — and its white-sweater
+  man is clearly sharper than ours. Another background win.
+- ⛔⛔ **The masked-dynamic ranking is ALSO an absence ranking.** Its top is
+  dominated by `tum_halfsphere` (163, 183, 193, 198...), and on those frames
+  **our render shows an empty aisle while NeoVerse and MoVieS render the
+  person**. halfsphere is the marginal-mask sequence (dyn area 0.354), so its
+  "dynamic" bucket is largely scoring background. Masking the metric does not
+  escape the trap; only looking does.
