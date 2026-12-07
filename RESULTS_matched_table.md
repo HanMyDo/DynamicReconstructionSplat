@@ -7,7 +7,17 @@ ladder grid so that all five arms share a held-out set.
 
 Conventions match `tools/compare_masked.py`: everything resized **down** to
 448x336 (the smallest render in the set) with INTER_AREA, GT the raw frame
-resized the same way, no render ever upsampled. 8.3 s temporal baseline, nf32.
+resized the same way, no render ever upsampled.
+
+## What "the 8.3 s rung" means
+The **span of the input window**: 32 input views at a stride of 8 source frames,
+on 30 fps footage, so `(32-1) x 8 / 30 = 8.27 s` of wall-clock time from the
+first input view to the last. The held-out view sits inside that window.
+
+⚠️ **Do not confuse it with the distance to the nearest input view**, which is
+8 frames = **0.27 s**. That second number is the one matched against
+StreamSplat's `g16` rung. Span and nearest-source gap are different quantities
+and the thesis must name which one it means every time.
 
 ## The table
 
@@ -20,6 +30,21 @@ resized the same way, no render ever upsampled. 8.3 s temporal baseline, nf32.
 | **ours** | **no** | **17.55** | **0.7085** | 0.3604 |
 
 Ours leads PSNR and SSIM. **MoVieS leads LPIPS**, by 0.010.
+
+⚠️ **That table pools all 420 frames, so it is FRAME-weighted** — a 59-frame
+sequence counts more than a 41-frame one. Weighting every sequence equally
+instead gives the same ordering on every metric:
+
+| method | PSNR ↑ | SSIM ↑ | LPIPS ↓ |
+|---|---|---|---|
+| vanilla | 16.01 | 0.6564 | 0.4274 |
+| 4DGT | 16.10 | 0.6323 | 0.4339 |
+| NeoVerse | 16.08 | 0.5109 | 0.4658 |
+| MoVieS | 17.00 | 0.6931 | **0.3578** |
+| **ours** | **17.38** | **0.7061** | 0.3657 |
+
+The PSNR margin over MoVieS is **+0.33 frame-weighted and +0.38 macro**, so the
+choice of averaging does not carry the result. Quote whichever, state which.
 
 Per sequence, ours leads **SSIM 8/8 against every method**; on PSNR and LPIPS it
 is 6–7/8 against 4DGT, NeoVerse and vanilla, and **4/8 against MoVieS** — so the
