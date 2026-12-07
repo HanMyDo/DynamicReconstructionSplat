@@ -20,6 +20,22 @@ falls 4.3-8.5 dB, not that we are better at every rung.
 usage: ss.py rank <gap> [seq ...]     -> rank shared frames at one gap
        ss.py panel <out.png> <gap> <seq:frame> ...
        ss.py ladder <out.png> <seq:frame> ...  -> ours vs StreamSplat at all 4 gaps
+       ss.py drift <gap> <seq:frame> ...       -> which raw frame each arm actually drew
+       ss.py drawn <out.png> <gap> <seq:frame> ...  -> asked-for | render | what it drew
+
+⭐ WHY `drift` EXISTS. At g64/g128 StreamSplat's render of a held-out frame is a
+CLEAN image of a DIFFERENT MOMENT: crowd2 234 -> raw 253 (MAE 14.2 there vs 49.7
+at the frame it was asked for), moving_obs 159 -> raw 129, the empty room before
+the man walks in. This is NOT a pairing bug on our side and no published number
+is affected -- it was checked three ways:
+  1. every cmp dir's own `gt/<i>.png` is byte-equal to raw frame i;
+  2. the render videos are 1:1 with source frames, length floor((N-1)/G)*G+1,
+     i.e. truncated at the last anchor and never resampled;
+  3. ⭐⭐ THE ANCHORS, which were inputs, reconstruct at MAE 2.4-3.3 and match
+     their OWN index at every gap -- so the video is aligned, and the slip is
+     StreamSplat's reconstruction drifting along the trajectory, not our indexing.
+⭐ Ours matches its own frame at both sites; vanilla and NeoVerse drift a few
+frames (that IS the ghosting), 4DGT is degenerate rather than mistimed.
 """
 import os, glob, sys
 import numpy as np
@@ -79,6 +95,17 @@ def cell(p, two_panel, which=None):
 
 mode = sys.argv[1]
 
+def drew(key, i, img, span=45):
+    """The raw frame `img` actually resembles, and the error there vs at `i`."""
+    seq, root = SEQ[key]
+    fr = sorted(glob.glob(f"{root}/{seq}/rgb/*.png"))
+    lo, hi = max(0, i - span), min(len(fr), i + span + 1)
+    ref = {k: arr(fr[k], (256, 192)) for k in range(lo, hi)}
+    sm = np.asarray(Image.fromarray(img.astype(np.uint8)).resize((256, 192), Image.BILINEAR)
+                    ).astype(np.float32)
+    e = sorted((float(np.abs(sm - v).mean()), k) for k, v in ref.items())
+    return e[0][1], e[0][0], float(np.abs(sm - ref[i]).mean()), fr
+
 if mode == "rank":
     gap = int(sys.argv[2]); rows = []
     only = sys.argv[3:] or list(SEQ)
@@ -105,6 +132,37 @@ if mode == "rank":
               + "".join(f"{r[c]:>7.2f}" for c in ("ours", "van", "fd", "ss")))
     print(f"    {sum(1 for r in band if r['mm'] > 0)}/{len(band)} banded frames beat "
           f"vanilla AND 4DGT AND StreamSplat at this rung")
+
+elif mode == "drift":
+    gap = int(sys.argv[2])
+    print(f"{'seq':<12}{'frame':>6}{'arm':>10}{'drew':>7}{'MAE@drew':>10}{'MAE@asked':>11}")
+    for sp in sys.argv[3:]:
+        key, fi = sp.split(":"); fi = int(fi); g = frames_for(key, gap)
+        for lbl, k, half in (("ours", "ours", "r"), ("van", "van", "r"),
+                             ("4dgt", "fd", None), (f"ss g{gap}", "ss", None)):
+            if fi not in g[k]:
+                print(f"{key:<12}{fi:>6}{lbl:>10}   missing"); continue
+            j, ej, ei = drew(key, fi, arr(g[k][fi], (256, 192), half))[:3]
+            flag = "   <-- WRONG MOMENT" if j != fi and ej * 1.8 < ei else ""
+            print(f"{key:<12}{fi:>6}{lbl:>10}{j:>7}{ej:>10.2f}{ei:>11.2f}{flag}")
+
+elif mode == "drawn":
+    out = sys.argv[2]; gap = int(sys.argv[3]); specs = sys.argv[4:]
+    sheet = Image.new("RGB", (CW * 3, (CH + PAD) * len(specs)), "white")
+    d = ImageDraw.Draw(sheet)
+    for ri, sp in enumerate(specs):
+        key, fi = sp.split(":"); fi = int(fi); g = frames_for(key, gap)
+        j, ej, ei, fr = drew(key, fi, arr(g["ss"][fi], (256, 192)))
+        ims = [cell(fr[fi], False), cell(g["ss"][fi], False), cell(fr[j], False)]
+        head = [f"GT {fi} - what it was ASKED for",
+                f"StreamSplat {SECS[gap]} s render of {fi}",
+                f"GT {j} - what it actually DREW (MAE {ej:.1f} vs {ei:.1f})"]
+        y = ri * (CH + PAD)
+        d.text((6, y + 7), key, fill="black")
+        for ci, im in enumerate(ims):
+            d.text((ci * CW + 90, y + 7), head[ci], fill=(150, 0, 0))
+            sheet.paste(im, (ci * CW, y + PAD))
+    sheet.save(out); print(out, sheet.size)
 
 elif mode == "panel":
     out = sys.argv[2]; gap = int(sys.argv[3]); specs = sys.argv[4:]
