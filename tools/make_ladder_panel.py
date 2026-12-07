@@ -67,7 +67,8 @@ def psnr(a, b, m=None):
 
 if sys.argv[1] == "rank":
     S = (448, 336); rows = []
-    for key in SEQ:
+    only = sys.argv[2:] or list(SEQ)
+    for key in [k for k in SEQ if k in only]:
         g = frames_for(key)
         common = sorted(set(g["van"]) & set(g["ours"]) & set(g["nv"]) & set(g["mv"]) & set(g["mask"]))
         if not common:
@@ -83,7 +84,7 @@ if sys.argv[1] == "rank":
     band = [r for r in rows if 0.10 <= r["dyn"] <= 0.90]
     print(f"\n{len(rows)} shared frames, {len(band)} banded")
     print(f"{'seq':<15}{'frame':>7}{'dyn':>6}{'minD':>7}{'ours':>7}{'van':>7}{'neo':>7}{'mov':>7}")
-    for r in sorted(band, key=lambda r: -r["mm"])[:14]:
+    for r in sorted(band, key=lambda r: -r["mm"])[:16]:
         print(f"{r['key']:<15}{r['i']:>7}{r['dyn']:>6.2f}{r['mm']:>7.2f}"
               f"{r['ours']:>7.2f}{r['van']:>7.2f}{r['nv']:>7.2f}{r['mv']:>7.2f}")
 else:

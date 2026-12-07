@@ -57,3 +57,71 @@ StreamSplat claim has to stay **stability across the baseline range**, not quali
 
 Likewise, on `removing_non` NeoVerse and StreamSplat render the walking person
 while we delete her. Sequence-level cherry-picking does not change that.
+
+---
+
+# Dec 7 2026: the five-way search, with vanilla in the row
+
+Vanilla had never appeared beside a peer. It does now — `VAN_ONLY=1` in
+`chain_nf32_ladder.sh` runs the control at the ladder's own phase.
+
+## ⛔ Two sheets, never one
+
+No single panel can hold all four peers. The cmp8 grid (vanilla, ours, **4DGT**,
+**StreamSplat**) holds out frames …139, 144, 149; the phase-aligned ladder
+(vanilla, ours, **NeoVerse**, **MoVieS**) holds out …168, 173, 178. Disjoint
+residue classes, zero shared frames. `make_fiveway_panel.py` and
+`make_ladder_panel.py` draw one sheet each and refuse to mix them.
+
+Selection: `tools/rank_frames_all_methods.py` / `make_ladder_panel.py rank`,
+ranking each frame by how far ours beats its **worst** comparator, dynfrac
+banded to 0.10–0.90 — then every candidate was viewed.
+
+## Sheet 1 — vs vanilla, 4DGT, StreamSplat (`figures/FIVEWAY_best_crowd2.png`)
+
+136 of 390 shared frames beat vanilla **and** both peers. The three that survive
+being looked at are all `crowd2`:
+
+| frame | worst-case Δ | what the panel shows |
+|---|---|---|
+| **crowd2 `000234`** | +3.30 | **The best frame in the project.** Both people rendered — red plaid shirt and grey sweater, correct positions — on a crisp bench. Vanilla is unreadable soup, 4DGT gives dark smudges, StreamSplat drops the right-hand man. |
+| crowd2 `000299` | +3.44 | The plaid man holding a laptop is legible. 4DGT renders a **floating shirt with no person in it**; StreamSplat renders no person. |
+| crowd2 `000159` | +3.56 | Blue-jacket man solid, background clean; 4DGT dissolves him, StreamSplat shreds to speckle. |
+
+⚠️ StreamSplat's `g<N>` is a gap in frames of a **60 fps** render: g16 = 0.27 s,
+**g128 = 2.13 s**. The sheet uses g128, its longest rung and past the crossing.
+**At g16 StreamSplat beats us** — say so in the caption.
+
+⛔ `crowd 000279` ranks well and is a **trap**: StreamSplat at g128 renders that
+person better than we do.
+
+## Sheet 2 — vs vanilla, NeoVerse, MoVieS (`figures/LADDER_best_van_neoverse_movies.png`)
+
+421 shared frames, 300 banded. `crowd2` takes 11 of the top 16; `crowd3` beats
+all three on **27 of its 29** frames. NeoVerse is the binding comparator
+everywhere — vanilla and MoVieS never set the margin.
+
+| frame | worst-case Δ | verdict |
+|---|---|---|
+| **crowd2 `000173`** | +2.77 | **Best on this grid.** Both people rendered — plaid man walking, blue-jacket man with glasses — background clean. **MoVieS deletes both** (a floating red smear and a boot). NeoVerse has sharper faces but heavy speckle streaks. |
+| **crowd2 `000163`** | +3.08 | Ours: complete man, clean room. NeoVerse: better face, but black-and-white speckle wrecks the whole left wall. MoVieS: a floating head fragment. |
+| crowd3 `000283` | +1.40 | Ours clean and complete; NeoVerse's laptop region shreds into blue-black noise; **MoVieS renders an empty room**. |
+
+⛔⛔ **Against NeoVerse this is a trade, not a win, and the caption must say so.**
+NeoVerse reconstructs the *subject* with far more detail — face, beard, glasses,
+the blue laptop screen — and pays for it with speckle along every edge and
+visible background corruption. Our +1.4 to +3.1 dB is PSNR preferring our
+smooth, complete background over their noise. Against **vanilla and MoVieS** the
+win is unambiguous: MoVieS renders an empty room in most of these frames.
+
+⛔⛔ **crowd2 `000198` is the sharpest PSNR-rewards-absence trap found yet**:
++2.44 worst-case, and **ours is the only method that fails to render the man** —
+he is a faint smear at the frame edge while NeoVerse *and* MoVieS both render
+him solidly. We score well purely because our background is clean. Do not use
+it, and keep it as an example of why the ranking is never the last word.
+
+## The one sequence that wins on both grids
+`crowd2` tops sheet 1 and sheet 2, against four different peers on two disjoint
+frame sets. That is the strongest available evidence that its advantage is the
+scene, not the protocol — it is the sequence to lead the qualitative section
+with. (`crowd3` remains the best ours-vs-vanilla figure.)
