@@ -131,6 +131,17 @@ def main():
         print(f"{a:<10}{d['psnr']:>8.2f}{d['ssim']:>9.4f}{d['lpips']:>9.4f}  |"
               f"{d['cssim']:>9.4f}{d['clpips']:>9.4f}")
 
+    # ⚠️ The table above is FRAME-weighted: sequences with more held-out frames
+    # count more (59 vs 41). The macro average weights every sequence equally and
+    # is the one to quote if a reader asks "mean over the eight sequences".
+    print(f"\n==== MACRO AVERAGE, every sequence weighted equally ====")
+    print(f"{'method':<10}{'PSNR':>8}{'SSIM':>9}{'LPIPS':>9}  |{'SSIM_c':>9}{'LPIPS_c':>9}")
+    for a in ARMS:
+        d = {k: float(np.mean([per_seq[s2][a][k] for s2 in per_seq if k in per_seq[s2][a]]))
+             for k in ("psnr", "ssim", "lpips", "cssim", "clpips")}
+        print(f"{a:<10}{d['psnr']:>8.2f}{d['ssim']:>9.4f}{d['lpips']:>9.4f}  |"
+              f"{d['cssim']:>9.4f}{d['clpips']:>9.4f}")
+
     print(f"\n---- per-sequence wins for ours (of {len(per_seq)}) ----")
     for a in ARMS:
         if a == "ours":
