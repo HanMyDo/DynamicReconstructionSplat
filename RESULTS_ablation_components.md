@@ -1,12 +1,16 @@
 # Component ablation: what each part of the dynamics stage contributes
 
-`COMPONENTS=1 TAGP=cmp ./chain_ablation.sh` — jobs 5893 / 5894 (crowd, TUM walking
-xyz) 3 Dec 2026 and jobs 6045 / 6046 (Bonn removing box, TUM walking halfsphere)
-4 Dec 2026. **Four sequences × five arms, 50 windows × 32 views = 1600 paired
-samples per arm**, span 8.3 s (`frame_stride 8`, `num_frames 32`) — the rung the
-baseline table is quoted at. Every arm ran in one allocation per sequence, so
-sequence, windows, views, masks and weights are identical across arms and the join
-is exact.
+**Eight sequences × seven arms**, 50 windows × 32 views per sequence (47 × 32 for
+`removing_nonobstructing_box`, which is 494 frames long) = **12704 paired samples
+per arm**, span 8.3 s (`frame_stride 8`, `num_frames 32`) — the rung the baseline
+table is quoted at. All arms of a sequence ran in one allocation, so sequence,
+windows, views, masks and weights are identical across arms and the join is exact.
+
+Jobs 5893/5894, 5940/5941, 6022/6023, 6045/6046 (3–4 Dec 2026, the original four
+sequences) and **6332–6347 (6–7 Dec 2026, the four Bonn sequences added in
+December)**. The December jobs ran only the arms that were missing —
+`ARMS="pfd trk gate"` filters the arm list without redefining any arm — so the
+earlier rows are untouched and the new ones join them.
 
 Tables built with `tools/make_ablation_table.py --tag cmp8 --arms <arm> van`, which
 reads each arm's definition back out of `eval_config.json` and refuses to emit a row
@@ -20,35 +24,42 @@ whose arms disagree about the window grid.
 | `pfd` | `--per_frame_dynamic`: zero the opacity of Gaussians the mask calls dynamic |
 | `trk` | `--track_dynamic` + RAFT, kNN 8, strict, bandwidth 1.5: relocate them along scene flow |
 | `gate` | `pfd` + `trk` + `--dyn_motion_max_disp_mult 3.0`: flow-gated compositing |
-| `ours` | the adopted configuration `F` — `gate` plus the sampling and opacity group |
+| `samp` | `gate` + `dyn_nearest_source 4`, `src_window_dyn 8` |
+| `fix` | `samp` + `dyn_unsupported static`, `dyn_unsup_gain 0.25` |
+| `ours` | the adopted configuration `F` — `fix` plus the opacity group |
 
-## Results — each arm minus `van`, mean over four sequences
+## Results — each arm minus `van`, mean over eight sequences
 
 | arm | overall | dynamic | static | SSIM | LPIPS | win rate |
 |---|---|---|---|---|---|---|
-| `pfd` | **−2.61** (1/4) | **−5.67** | +0.89 | +0.0035 | −0.0093 | 1831/6400 = 29% |
-| `trk` | +0.35 (3/4) | +0.32 | +0.39 | +0.0064 | −0.0085 | 4576/6400 = 72% |
-| `gate` | −0.10 (3/4) | −1.23 | +0.85 | +0.0116 | −0.0217 | 3246/6400 = 51% |
-| `ours` | **+0.76** (3/4) | **+0.84** | +0.88 | +0.0237 | −0.0333 | 4694/6400 = 73% |
+| `pfd` | **−1.55** (2/8) | **−4.69** | +2.13 | +0.0282 | −0.0407 | 4246/12704 = 33% |
+| `samp` | −0.19 (6/8) | −2.51 | +2.19 | +0.0356 | −0.0553 | 6513/12704 = 51% |
+| `fix` | +0.15 (6/8) | −1.91 | +2.23 | +0.0390 | −0.0586 | 6935/12704 = 55% |
+| `gate` | +0.51 (7/8) | −1.01 | +1.95 | +0.0300 | −0.0457 | 7793/12704 = 61% |
+| `trk` | +0.74 (7/8) | +0.26 | +1.13 | +0.0162 | −0.0205 | 9885/12704 = 78% |
+| `ours` | **+1.49** (7/8) | **+1.04** | +1.87 | +0.0456 | −0.0612 | 10180/12704 = 80% |
 
 Per sequence, overall / dynamic:
 
-| arm | crowd | removing box | halfsphere | xyz |
-|---|---|---|---|---|
-| `pfd` | −2.01 / −6.49 | **−7.65 / −10.75** | −0.90 / −4.33 | +0.13 / −1.10 |
-| `trk` | +0.84 / +1.08 | −0.02 / −0.04 | +0.35 / +0.23 | +0.25 / +0.02 |
-| `gate` | +0.56 / +0.08 | **−2.02 / −3.66** | +0.78 / −0.81 | +0.25 / −0.53 |
-| `ours` | +1.84 / +3.27 | −0.52 / −1.32 | +1.17 / +0.66 | +0.56 / +0.74 |
+| arm | crowd | crowd2 | crowd3 | moving_obs | removing_non | removing_obs | halfsphere | xyz |
+|---|---|---|---|---|---|---|---|---|
+| `pfd` | −2.01 / −6.49 | −1.00 / −5.10 | +0.21 / −3.11 | −0.99 / −2.89 | −0.23 / −3.79 | **−7.65 / −10.75** | −0.90 / −4.33 | +0.13 / −1.10 |
+| `trk` | +0.84 / +1.08 | +1.79 / −0.15 | +1.44 / −0.05 | +0.30 / +0.30 | +0.99 / +0.74 | −0.02 / −0.04 | +0.35 / +0.23 | +0.25 / +0.02 |
+| `gate` | +0.56 / +0.08 | +1.34 / −1.43 | +1.36 / −1.43 | +0.08 / −0.66 | +1.74 / +0.36 | **−2.02 / −3.66** | +0.78 / −0.81 | +0.25 / −0.53 |
+| `ours` | +1.84 / +3.27 | +2.79 / +1.35 | +3.00 / +1.29 | +1.04 / +0.98 | +2.01 / +1.38 | −0.52 / −1.32 | +1.17 / +0.66 | +0.56 / +0.74 |
 
-The crowd and xyz columns are unchanged from the two-sequence run, so the second
-submission reproduced the first exactly. The +0.76 also lands on the +0.77 recorded
-for this rung before the component arms existed.
+⚠️ **Two means in this table changed sign or size when the sequence count doubled.**
+`gate` was **−0.10 (3/4)** on the original four and is **+0.51 (7/8)** on all eight;
+`trk` was +0.35 and is +0.74. The original four rows are byte-identical to before —
+nothing was re-run — so this is the four new sequences, not drift. Section
+*"Why `gate` moved"* below says what actually changed, and it is **not** that flow
+gating got better at movers.
 
 ## `removing_obstructing_box` is a mask-precision failure, and it owns the mean
 
-One sequence is negative for **every** arm and drags the four-sequence mean down by
-roughly a dB. Excluding it, the means are `pfd` −0.93, `trk` +0.48, `gate` +0.53,
-**`ours` +1.19 (3/3)**.
+One sequence is negative for **every** arm. Excluding it, the seven-sequence means
+are `pfd` −0.68, `samp` +0.49, `fix` +0.66, `gate` +0.87, `trk` +0.85,
+**`ours` +1.77 (7/7)**.
 
 The render says exactly what is wrong. Window 230 is a **close-up of the cardboard
 box filling the entire frame, and nothing in it moves** — the person carries the box
@@ -71,62 +82,77 @@ lettering. **`trk` is indistinguishable from `van`**, as its −0.02 predicts.
 result. At this rung it is a *static* scene with a bad mask, and what it measures is
 mask precision, not dynamic handling.
 
+## ⭐⭐⭐ Why `gate` moved — and why it is not good news for flow gating
+
+The four sequences added in December are three crowded lab scenes and one box
+scene. In the crowded ones `van` is **catastrophic**: see
+`figures/components_crowd3_w0155.png`, where `van` is an opaque soup of overlapping
+translucent people covering the entire frame, the furniture barely visible behind
+them. An unhandled mover is reconstructed as static geometry at 32 per-frame
+positions, and with several movers that is 32 ghosts each.
+
+So on those sequences **any** suppression mechanism earns an enormous static credit:
+`gate` is +5.07 and +4.91 static on crowd2 and crowd3, against +1.53 on crowd. That
+is where the overall sign flip comes from. Over the same two sequences `gate`'s
+**dynamic is −1.43 and −1.43**, and its mean dynamic over all eight is still
+**−1.01**. Flow gating did not get better at reconstructing movers; it was handed
+more background smear to remove.
+
+⛔ **So do not write "flow gating is a net positive".** Write: *gating suppresses
+ghosting, and the busier the scene the more that is worth — but it still costs
+dynamic quality, and only the full configuration recovers it.* `gate` and `pfd`
+remain configurations that **no one should ship**; `trk` and `ours` are the only
+standalone-positive arms, as they were at four sequences.
+
+⭐⭐⭐ **The clearest demonstration in the project that PSNR rewards absence** is in
+the same figure: on crowd3, `pfd` renders **no person at all** — a flawlessly clean,
+empty room — and still scores **+0.21 overall and +5.77 static** against `van`. The
+dynamic column is the only one that notices (−3.11). Any claim resting on overall
+PSNR alone could be satisfied by deleting every mover in the scene.
+
 ## How the gain decomposes
 
 * **Relocation is the part that works on its own.** `trk` is the only single
-  mechanism positive on the mean, and the only one that never does real harm: its
-  worst sequence is −0.02. It carries +0.35 of the full +0.76 — about 46%, the same
-  share the two-sequence run found.
-* **Deletion alone is actively harmful**: −2.61 overall and −5.67 dynamic, winning
-  29% of samples. It is nonetheless **+0.89 static** (+1.37 excluding the removing
-  box), which is the cleanest available evidence for why our static bucket improves
-  at all: an unhandled mover is reconstructed as static geometry at 32 per-frame
-  positions and smears across the background, so removing it — by any means —
-  cleans the static bucket. The static gain is not an artefact of relocation being
-  accurate.
-* **Flow gating trades dynamic for static, and at four sequences the trade is bad.**
-  `gate` minus `trk` is −0.45 overall and −1.55 dynamic, with SSIM and LPIPS better.
-  Adding `pfd` under a displacement clamp suppresses more than it relocates; with
-  the removing box included, `gate` is **net negative** (−0.10) where the
-  two-sequence run read +0.41. ⚠️ Neither `pfd` nor `gate` is a standalone-positive
-  configuration — only `trk` and `ours` are.
-* **The remaining group is the largest single contribution**: `ours` minus `gate` is
-  +0.86 overall and **+2.07 dynamic**. That group is `dyn_nearest_source 4`,
-  `src_window_dyn 8`, `dyn_unsupported static` with `dyn_unsup_gain 0.25`, and the
-  three opacity knobs (`dyn_opacity_gain 4`, `dyn_conf_opacity 4.0`,
-  `dyn_opacity_comp 1.0` — the last is inert in `F`).
-  That step was split by the `fix` and `samp` arms — see the next section.
-  ⚠️ `src_window_dyn 8` contributes nothing: it is subsumed by
-  `dyn_nearest_source 4` at nf32 — see `RESULTS_src_window_sweep.md`.
+  mechanism positive on both overall (+0.74) and dynamic (+0.26), and the only one
+  that never does real harm: its worst sequence is −0.02. It carries half of the
+  full +1.49 and wins 78% of samples.
+* **Deletion alone is actively harmful**: −1.55 overall and −4.69 dynamic. It is
+  nonetheless **+2.13 static**, which is the cleanest available evidence for why our
+  static bucket improves at all: removing a mover — by any means — cleans the
+  background. The static gain is not an artefact of relocation being accurate.
+* **Flow gating trades dynamic for static.** `gate` minus `trk` is −0.23 overall and
+  −1.27 dynamic, with SSIM and LPIPS better. Adding `pfd` under a displacement clamp
+  suppresses more than it relocates.
+* **The refinement group is the largest single contribution**: `ours` minus `gate`
+  is **+0.98 overall and +2.05 dynamic** — the only step that moves the dynamic
+  column decisively positive. Split in three below.
 
 ## Splitting `gate` → `ours`: the `fix` and `samp` arms
 
-`SPLIT=1` (jobs 5940/5941) and `SAMP=1` (jobs 6022/6023), same tag, same grid,
-1600 samples per sequence. ⚠️ These two arms were run on **crowd and xyz only**, so
-the step sizes below are the two-sequence ones (+0.79 for `gate` → `ours`, against
-+0.86 over four). Two extra arms let that step be walked in three:
+Now at **eight sequences**, matching the rest of the table (jobs 6336–6347 added the
+six that were missing). The three steps:
 
-| step | flags changed | overall | dynamic | static | SSIM | LPIPS | win rate |
-|---|---|---|---|---|---|---|---|
-| `gate` → `samp` | `dyn_nearest_source 4`, `src_window_dyn 8` | **−0.36** (1/2) | **−1.61** | +0.22 | +0.0041 | −0.0062 | 27% |
-| `samp` → `fix` | `dyn_unsupported static`, `dyn_unsup_gain 0.25` | +0.07 | +0.20 | +0.02 | +0.0004 | −0.0002 | — |
-| `fix` → `ours` | `dyn_opacity_gain 4`, `dyn_conf_opacity 4.0` | **+1.09** (2/2) | **+3.63** | −0.23 | +0.0087 | −0.0079 | 83% |
+| step | flags changed | overall | dynamic | static | SSIM | LPIPS |
+|---|---|---|---|---|---|---|
+| `gate` → `samp` | `dyn_nearest_source 4`, `src_window_dyn 8` | **−0.70** | **−1.50** | +0.24 | +0.0056 | −0.0096 |
+| `samp` → `fix` | `dyn_unsupported static`, `dyn_unsup_gain 0.25` | +0.34 | +0.60 | +0.04 | +0.0034 | −0.0033 |
+| `fix` → `ours` | `dyn_opacity_gain 4`, `dyn_conf_opacity 4.0` | **+1.34** | **+2.95** | −0.36 | +0.0066 | −0.0026 |
 
-The three steps sum to +0.80 against the +0.79 measured directly, so the chain is
-internally consistent.
+The three steps sum to +0.98 overall and +2.05 dynamic, exactly the directly
+measured `gate` → `ours`, so the chain is internally consistent.
+
+⭐ **All three signs replicate the two-sequence reading** (−0.36 / +0.07 / +1.09) at
+four times the data, with larger magnitudes. The one qualitative change is the
+middle step: the unsupported policy was *inert* at n=2 (+0.07) and is **real but
+small at n=8 (+0.34)**.
 
 ### What the three steps mean
-
-**The unsupported-policy step is inert here** (+0.07 / +0.20, at or near the 0.006 dB
-noise floor once spread over two sequences). `dyn_unsupported static` with
-`dyn_unsup_gain 0.25` neither helps nor hurts at this rung.
 
 **The sampling step costs dynamic quality on its own, and the renders say why.**
 On crowd w225 — ground truth has two people — `gate` renders both as ghostly
 washes over a hazy room; **`samp` loses the left person entirely** and leaves the
 right one a translucent blue streak, on a visibly cleaner background. On tum_xyz
-w35, `samp` has crisp static and **no visible person**. `fix` is indistinguishable
-from `samp` in both, as its +0.07 predicts.
+w35, `samp` has crisp static and **no visible person**.
 
 **The opacity step puts the movers back.** `ours` renders both of crowd's people
 recognisably — cream sweater and dark jeans on the left, dark blue top on the
@@ -135,7 +161,7 @@ right — and gives tum_xyz's man his head, beard, shirt and legs.
 ⭐⭐⭐ **The matched pair is copy reduction ↔ opacity restoration.**
 `dyn_nearest_source 4` and `src_window_dyn 8` cut how many composited copies each
 mover gets; with fewer copies the accumulated alpha collapses and the mover fades
-out, which is the −1.61. `dyn_opacity_gain 4` and `dyn_conf_opacity 4.0` put that
+out, which is the −1.50. `dyn_opacity_gain 4` and `dyn_conf_opacity 4.0` put that
 alpha back, weighted by track support. Run together they buy what neither buys
 alone: **few copies gives the clean background, boosted confidence-weighted alpha
 gives the solid mover.** `gate` has the opposite trade — many copies at full
@@ -149,18 +175,29 @@ configuration, with renders agreeing, and both are negative here when added to
 different questions. **Report `gate` → `ours` as one refinement group**, and use
 the three-step walk to explain the mechanism rather than to attribute credit.
 
+⚠️ `src_window_dyn 8` contributes nothing on its own: it is subsumed by
+`dyn_nearest_source 4` at nf32 — see `RESULTS_src_window_sweep.md`.
+
 ## Renders — they agree, and they explain the table
 
 `tools/make_component_figure.py`, windows chosen by `ours` − `pfd` so the frame is
 dominated by dynamic content rather than being an empty room.
 
-**TUM walking xyz, windows 35 and 10** — the clearest decomposition figure in the
-project. `van`: no person anywhere, a grey smear across the middle of the frame.
-`pfd`: person absent, background the cleanest of all five arms. `trk`: the person
-becomes a dark vertical streak in the wrong place. `gate`: background clean, mover
-faint. **`ours`: the only arm that puts a recognisable person — head, dark shirt,
-legs — at roughly the ground-truth position.** The metric ordering and the visual
-ordering are the same.
+**Bonn crowd3, window 155** (`figures/components_crowd3_w0155.png`) — the best
+single decomposition figure in the project, and the one to print. Ground truth is a
+man in a grey sweater holding a laptop with a second person entering at the left.
+`van` is a wall of overlapping translucent ghosts. `pfd` is a **spotless empty
+room** — every mover deleted. `trk` still has ghosts everywhere and a smeared
+person. `gate` clears most of the room but the man is a faint wash. **`ours` is the
+only arm that renders him solidly** — grey sweater, blue collar, beard, jeans, the
+arm holding the laptop — on a clean background. Metric order and visual order agree.
+
+**TUM walking xyz, windows 35 and 10.** `van`: no person anywhere, a grey smear
+across the middle of the frame. `pfd`: person absent, background the cleanest of
+all arms. `trk`: the person becomes a dark vertical streak in the wrong place.
+`gate`: background clean, mover faint. **`ours`: the only arm that puts a
+recognisable person — head, dark shirt, legs — at roughly the ground-truth
+position.**
 
 **Bonn crowd, windows 45 and 60** — the ground truth of both windows is an **empty
 room**, and the arms still differ sharply. `pfd` punches a **white hole through a
@@ -175,10 +212,12 @@ predicts. The ground truth is a desk scene with the walker out of frame; `van`
 renders a **brown person-shaped smear across the middle of the desk**. `pfd`
 removes it but blows the ceiling out to white. `gate` and `ours` both clear the
 smear and leave the monitors, keyboards, poster and bottle legible, `ours` the
-cleanest of the five.
+cleanest.
 
-**Bonn removing box, window 230** — the failure case, read in full above: the
-static box, `pfd`'s white holes through it, and `trk` as a no-op.
+**Bonn removing box, window 230** — the failure case, read in full above.
+
+⚠️ The renders above were inspected for the original four sequences and for
+crowd3. crowd2, moving_obs and removing_non have metrics only.
 
 ⭐ This is the honest argument for the adopted configuration over a hard drop: it is
 not only better on average, it is **robust to an imperfect mask**. `pfd` is only as
@@ -189,4 +228,4 @@ removing box puts a number on exactly that: −7.65 against −0.52.
 
 It changes one group of flags, holds everything else fixed, and needs no competitor,
 so it is immune to the protocol objection that applies to the baseline tables. It
-should lead the results chapter, with the five-arm figure beside it.
+should lead the results chapter, with the crowd3 component figure beside it.

@@ -29,6 +29,8 @@ The `panel_*` figures were chosen as **best cases** (`FIGURES_shortlist.md`,
 | `LIMITATION_mask_inversion.png` | Two DyCheck scenes, our mask overlaid in red, recipe verbatim with no retuning. **teddy**: the mask tracks the bear precisely and leaves the jacket, trousers and shoes alone — the detector transfers to a completely different capture style. **space-out**: the mask inverts — the whole wall, the chairs and the floor are flagged, with a rim around the seated man *excluded*. He is sitting still while the camera orbits, so parallax dominates the flow residual. This is the same failure as the ten rejected Bonn sequences, in one legible frame. See `RESULTS_masks.md`. |
 | `VALIDATION_gtmask_equivalence.png` | Dynamic Replica 0cde48, two frames. Columns: GT, ours under **our** masks, ours under **ground-truth** masks, then the two masks. The two renders are indistinguishable; the ablation moves 0.02 dB. See `RESULTS_gtmask_replication.md`. |
 
+| `components_crowd3_w0155.png` | The five-arm decomposition on Bonn crowd3, window 155. GT │ van │ pfd │ trk │ gate │ ours. `van` is a wall of overlapping translucent ghosts; **`pfd` is a spotless empty room with every mover deleted** and still scores +0.21 overall; `gate` clears the room but leaves the man a faint wash; **`ours` is the only arm that renders him solidly**. Print this beside the component table. See `RESULTS_ablation_components.md`. |
+
 ## Regenerating
 
 ```
