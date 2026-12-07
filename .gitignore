@@ -257,3 +257,6 @@ RESULT_*/
 *.tar.gz
 *.zip
 *.7z
+
+# browsable render candidates, regenerate with tools/candidate_sheets.py
+render_candidates/
