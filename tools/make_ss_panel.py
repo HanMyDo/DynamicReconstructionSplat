@@ -19,7 +19,7 @@ falls 4.3-8.5 dB, not that we are better at every rung.
 
 usage: ss.py rank <gap> [seq ...]     -> rank shared frames at one gap
        ss.py panel <out.png> <gap> <seq:frame> ...
-       ss.py ladder <out.png> <seq:frame>   -> ours vs StreamSplat at all 4 gaps
+       ss.py ladder <out.png> <seq:frame> ...  -> ours vs StreamSplat at all 4 gaps
 """
 import os, glob, sys
 import numpy as np
@@ -124,20 +124,23 @@ elif mode == "panel":
             sheet.paste(c, (ci * CW, y + PAD))
     sheet.save(out); print(out, sheet.size)
 
-else:   # ladder: one frame, ours fixed, StreamSplat at every rung
-    out = sys.argv[2]; key, fi = sys.argv[3].split(":"); fi = int(fi)
+else:   # ladder: ours fixed, StreamSplat walking the whole horizon
+    out = sys.argv[2]; specs = sys.argv[3:]
     head = ["GROUND TRUTH", "OURS (8.3 s span)"] + [f"StreamSplat {SECS[g]} s" for g in GAPS]
-    g0 = frames_for(key, GAPS[0])
-    cells = [cell(g0["ours"][fi], True, "l"), cell(g0["ours"][fi], True, "r")]
-    for gp in GAPS:
-        gg = frames_for(key, gp)
-        if fi not in gg["ss"]:
-            raise SystemExit(f"frame {fi} missing at g{gp}; pick one present at every rung")
-        cells.append(cell(gg["ss"][fi], False))
-    sheet = Image.new("RGB", (CW * len(cells), CH + PAD), "white")
+    sheet = Image.new("RGB", (CW * len(head), (CH + PAD) * len(specs)), "white")
     d = ImageDraw.Draw(sheet)
-    d.text((6, 7), f"{key}  {fi:06d}", fill="black")
-    for ci, c in enumerate(cells):
-        d.text((ci * CW + 170, 7), head[ci], fill=(150, 0, 0))
-        sheet.paste(c, (ci * CW, PAD))
+    for ri, sp in enumerate(specs):
+        key, fi = sp.split(":"); fi = int(fi)
+        g0 = frames_for(key, GAPS[0])
+        cells = [cell(g0["ours"][fi], True, "l"), cell(g0["ours"][fi], True, "r")]
+        for gp in GAPS:
+            gg = frames_for(key, gp)
+            if fi not in gg["ss"]:
+                raise SystemExit(f"{key} {fi} missing at g{gp}; pick one present at every rung")
+            cells.append(cell(gg["ss"][fi], False))
+        y = ri * (CH + PAD)
+        d.text((6, y + 7), f"{key}  {fi:06d}", fill="black")
+        for ci, c in enumerate(cells):
+            d.text((ci * CW + 170, y + 7), head[ci], fill=(150, 0, 0))
+            sheet.paste(c, (ci * CW, y + PAD))
     sheet.save(out); print(out, sheet.size)
