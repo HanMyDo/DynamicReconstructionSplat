@@ -69,6 +69,19 @@ F="--per_frame_dynamic --dyn_conf_opacity 4.0 --track_dynamic --dyn_motion_knn 8
 --render_max_scale_frac 0.011 --image_size 392 518 --batch_stride 5 \
 --dyn_nearest_source 4 --image_views 16 --src_window_dyn 8"
 
+# ⭐ VAN_ONLY=1: the CONTROL arm on the BASELINE's frame grid.
+# The lead/component ablation runs `van` at tag cmp8, whose held-out frames are a
+# different residue class from the ladder's: cmp8 holds out ...139,144,149 while
+# the ladder, phase-aligned to NeoVerse/MoVieS, holds out ...168,173,178. The two
+# share ZERO frames, so vanilla cannot appear in a panel beside NeoVerse or
+# MoVieS -- there is no frame both of them rendered. This runs `van` at the
+# ladder's own phase so that panel becomes possible.
+# Flags are the SHARED evaluation set from chain_ablation.sh verbatim: the
+# dynamics group off, everything else identical to `ours`.
+VAN_ONLY="${VAN_ONLY:-0}"
+VAN="--eval_loo --bg_color 1 1 1 --render_max_scale_frac 0.011 \
+--image_size 392 518 --batch_stride 5 --image_views 16"
+
 # seq | key | root | intrinsics | mask | max rung
 ROWS=(
 "rgbd_bonn_crowd|crowd|${BONN}|bonn|${A256}|16"
@@ -142,12 +155,20 @@ for S in ${RUNGS}; do
     echo "  ${KEY} s${S}  frames=${NF_SEQ}  --batch_phase ${PHASE} (${NPAIR} pairable)"
     n=$((n + 1))
 
+    if [ "${VAN_ONLY}" = "1" ]; then
+      ARM_SPEC="van=${VAN} --batch_phase ${PHASE}"
+    else
+      ARM_SPEC="ours=${F} --batch_phase ${PHASE}"
+    fi
+
     J=$(EVAL_DATE="${TAGP}${S}" sub --job-name=lad --dependency=singleton --time=08:00:00 \
         --gres=gpu:1 --export=ALL,DATA_ROOT="${ROOT}",INTRINSICS="${INTR}" \
         slurm_probe_hex.sh baseline "${MO}/${MASK}" "${SEQ}" 32 "${S}" "${START}" "${NWIN}" \
-        "ours=${F} --batch_phase ${PHASE}")
+        "${ARM_SPEC}")
     IDS="${IDS}:${J}"
-    [ "${OURS_ONLY}" = "1" ] && continue
+    # VAN_ONLY adds the control to an EXISTING ladder tag: its peers are already
+    # rendered and re-running them would overwrite them with the same thing.
+    if [ "${OURS_ONLY}" = "1" ] || [ "${VAN_ONLY}" = "1" ]; then continue; fi
 
     J=$(sub --job-name=lad --dependency=singleton --partition=gpu --gres=gpu:1 \
         --cpus-per-task=8 --time=04:00:00 \
