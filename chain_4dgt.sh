@@ -27,6 +27,7 @@
 #         ONLY=tum_xyz ./chain_4dgt.sh
 #         DRY=1 ./chain_4dgt.sh        # print the plan, submit nothing
 #         INJOB=crowd bash chain_4dgt.sh   # the body, as the job runs it
+#         GRID=ladder ./chain_4dgt.sh  # score on the NeoVerse/MoVieS grid instead
 # =============================================================================
 set -uo pipefail
 
@@ -37,6 +38,20 @@ TUM="${HOME}/data/tum"
 MO="${HOME}/data/mask_out"
 TAG="${TAG:-cmp8}"
 STRIDE="${STRIDE:-8}"
+# GRID=ladder puts 4DGT on the PHASE-ALIGNED grid instead -- the residue class
+# NeoVerse and MoVieS hold out. The two grids are DISJOINT (cmp8 holds out frames
+# = 4 mod 5, the ladder = 3 mod 5), so any one frame can carry 4DGT or those two
+# but never both, and a figure with all four peers in one row is impossible until
+# 4DGT is re-run here. Nothing is shared between the two: the pose cache, the
+# render dir and cmp_4dgt/ all carry the grid in their name, so the cmp8 numbers
+# published in RESULTS_4dgt.md cannot be overwritten by a ladder run.
+# @@ The ladder's `ours` lives under TWO tags: fx8 for the original four and lad8
+# for the four added in December (the first four also HAVE lad8 dirs, but those are
+# the PRE---batch_phase ones and pair zero frames). Same rule as ourstag() in
+# tools/make_ladder_panel.py; getting it wrong yields an empty intersection, not
+# an error.
+GRID="${GRID:-cmp}"
+FX8=" crowd removing tum_xyz tum_halfsphere "
 A256="output_dyn_masks_precomputed_cs256_r518_st3_fs1_m6_flow_otsu2_glob_samvid_gvid_an16"
 A128="output_dyn_masks_precomputed_cs128_r518_st3_fs1_m6_flow_otsu2_glob_samvid_gvid_an16"
 
@@ -77,12 +92,20 @@ for ROW in "${ROWS[@]}"; do
   fi
   [ -n "${INJOB:-}" ] && [ "${INJOB}" != "${KEY}" ] && continue
 
-  OURS="output_probe_frozen_ours_${SUF}_${TAG}/images"
+  if [ "${GRID}" = "ladder" ]; then
+    case "${FX8}" in *" ${KEY} "*) OTAG="fx8" ;; *) OTAG="lad8" ;; esac
+    SLOT="lad${STRIDE}"; GSUF="_${SLOT}"
+  else
+    OTAG="${TAG}"
+    SLOT="m${STRIDE}"; GSUF=""
+  fi
+
+  OURS="output_probe_frozen_ours_${SUF}_${OTAG}/images"
   if [ ! -d "${OURS}" ]; then echo "MISSING ours: ${OURS}"; continue; fi
   if [ ! -d "${SEQ}/rgb" ]; then echo "MISSING seq: ${SEQ}/rgb"; continue; fi
 
-  OUT="${FDGT}/out/loo_${KEY}_m${STRIDE}"
-  NPZ="${FDGT}/poses_${KEY}_m${STRIDE}.npz"
+  OUT="${FDGT}/out/loo_${KEY}_${SLOT}"
+  NPZ="${FDGT}/poses_${KEY}_${SLOT}.npz"
 
   # Not inside a job yet: submit one and move on.
   if [ -z "${INJOB:-}" ]; then
@@ -90,9 +113,9 @@ for ROW in "${ROWS[@]}"; do
     if [ "${DRY:-0}" = "1" ]; then continue; fi
     JID=$(sbatch --parsable --job-name=lad --dependency=singleton \
       --gres=gpu:1 --cpus-per-task=8 --time=03:00:00 \
-      --output="${REPO}/slurm_logs/4dgt_${KEY}_%j.out" \
-      --error="${REPO}/slurm_logs/4dgt_${KEY}_%j.err" \
-      --wrap "INJOB=${KEY} bash ${REPO}/chain_4dgt.sh")
+      --output="${REPO}/slurm_logs/4dgt_${KEY}${GSUF}_%j.out" \
+      --error="${REPO}/slurm_logs/4dgt_${KEY}${GSUF}_%j.err" \
+      --wrap "INJOB=${KEY} GRID=${GRID} TAG=${TAG} STRIDE=${STRIDE} bash ${REPO}/chain_4dgt.sh")
     echo "    submitted ${JID}"
     continue
   fi
@@ -111,7 +134,7 @@ for ROW in "${ROWS[@]}"; do
 
   # Pair by stem, then score both sides with OUR metric code under OUR masks.
   conda activate dynrec
-  CMP="cmp_4dgt/${KEY}"
+  CMP="cmp_4dgt/${KEY}${GSUF}"
   rm -rf "${CMP}"          # a half-paired run leaves files behind
   python tools/build_movies_comparison.py \
     --movies_dir "${OUT}" --ours_images "${OURS}" --bonn_rgb "${SEQ}/rgb" \
@@ -121,11 +144,11 @@ for ROW in "${ROWS[@]}"; do
   python tools/compare_masked.py \
     --gt_dir "${CMP}/gt" --a "${CMP}/ours" --a_panels 2 --a_label ours \
     --b "${CMP}/movies" --b_label 4DGT --mask_dir "${CMP}/mask" --lpips \
-    2>&1 | tee "slurm_logs/4dgt_${KEY}.txt"
+    2>&1 | tee "slurm_logs/4dgt_${KEY}${GSUF}.txt"
 done
 
 if [ -z "${INJOB:-}" ]; then
   echo "=== submitted; watch with: squeue -u \$USER   then  slurm_logs/4dgt_*.out"
 else
-  echo "=== done ${INJOB}; table in slurm_logs/4dgt_${INJOB}.txt"
+  echo "=== done ${INJOB}; table in slurm_logs/4dgt_${INJOB}${GSUF}.txt"
 fi
