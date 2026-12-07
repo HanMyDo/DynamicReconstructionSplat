@@ -11,10 +11,19 @@ on two disjoint held-out grids:
 classes. C is rendered at 512x288 because StreamSplat squashes 4:3 into 16:9 and
 resizing it UP would stretch it; everything else is resized DOWN to meet it.
 
-Rows are the top-K frames by worst-case margin over that family's peers,
-restricted to a sensible dynamic fraction so empty rooms do not win. Each row is
-labelled with the frame id and the per-arm PSNR, so a sheet can be judged
-without going back to a table.
+Rows are the top-K frames by worst-case margin over that family's peers, among
+frames where A MOVER IS ACTUALLY VISIBLE IN THE GROUND TRUTH.
+
+⛔⛔ THAT FILTER IS THE POINT OF THIS SCRIPT. Ranking by margin alone tops out on
+frames where GT shows an empty room and the baseline hallucinates a person into
+it: moving_obs 133 and 138 score +6.2 dB that way. Those are real ablation wins
+and useless as dynamics figures. The mask fraction does NOT protect against it,
+because the mask fires where the person no longer is.
+
+`pres` measures it directly: the mean absolute difference between GT and the
+sequence's temporal median background, inside the mask. High means something is
+really there in GT; near zero means the mask is pointing at empty background.
+Every row is labelled with it, so a sheet can be judged without a table.
 
 ⚠️ FOR PICKING FIGURES ONLY. The scoring tables remain the record.
 
@@ -36,7 +45,8 @@ SEQ = {"crowd": ("rgbd_bonn_crowd", BONN), "crowd2": ("rgbd_bonn_crowd2", BONN),
        "tum_halfsphere": ("rgbd_dataset_freiburg3_walking_halfsphere", TUM)}
 NEW_FOUR = {"crowd2", "crowd3", "moving_obs", "removing_non"}
 SECS = {16: 0.27, 32: 0.53, 64: 1.07, 128: 2.13}
-PAD = 26
+PAD = 46          # two text lines: row id, then the column headers
+PRES_MIN = 14.0   # mean |GT - median background| inside the mask, 0-255
 
 def armdir(seq): return seq.replace("rgbd_bonn_", "")
 
@@ -93,42 +103,51 @@ def psnr(a, b):
     v = ((a - b) ** 2).mean()
     return 10.0 * np.log10(255.0 ** 2 / max(v, 1e-9))
 
+def background(fr, size, n=80):
+    """Temporal median of the sequence: what the room looks like with nobody in it."""
+    pick = np.linspace(0, len(fr) - 1, min(n, len(fr))).astype(int)
+    return np.median(np.stack([arr(fr[k], size) for k in pick]), axis=0)
+
 def build(key, fam, K, outdir, log):
     fr, arms, mask, S = family(key, fam)
     common = sorted(set.intersection(*[set(m) for _, m, _ in arms]) & set(mask))
     if not common:
         log.append(f"{key:<15}{fam:<10} no shared frame"); return
     oi = [a[0] for a in arms].index("ours")
+    bg = background(fr, S)
     rows = []
     for i in common:
         gt = arr(arms[oi][1][i], S, "l")
         m = np.asarray(Image.open(mask[i]).convert("L").resize(S, Image.NEAREST)) > 127
+        pres = float(np.abs(gt - bg).mean(axis=2)[m].mean()) if m.any() else 0.0
         p = [psnr(arr(d[i], S, h), gt) for _, d, h in arms]
         peers = [v for j, v in enumerate(p) if j != oi]
-        rows.append((min(p[oi] - v for v in peers), i, float(m.mean()), p))
-    band = [r for r in rows if 0.12 <= r[2] <= 0.85]
-    if not band:
-        band = rows
+        rows.append((min(p[oi] - v for v in peers), i, float(m.mean()), p, pres))
+    band = [r for r in rows if 0.12 <= r[2] <= 0.85 and r[4] >= PRES_MIN]
+    if not band:                       # never return an empty sheet; drop the area band first
+        band = [r for r in rows if r[4] >= PRES_MIN] or rows
     band.sort(key=lambda r: -r[0])
     pick = band[:K]
     head = ["GROUND TRUTH"] + [a[0].upper() if a[0] == "ours" else a[0] for a in arms]
     W, H = S
     sheet = Image.new("RGB", (W * len(head), (H + PAD) * len(pick)), "white")
     d = ImageDraw.Draw(sheet)
-    for ri, (mm, i, dyn, p) in enumerate(pick):
+    for ri, (mm, i, dyn, p, pres) in enumerate(pick):
         cells = [cell(arms[oi][1][i], S, "l")] + [cell(dd[i], S, h) for _, dd, h in arms]
         y = ri * (H + PAD)
-        d.text((6, y + 8), f"{key} {i:06d}  dyn {dyn:.2f}  margin {mm:+.2f}", fill="black")
+        d.text((6, y + 6), f"{key}  {i:06d}      margin {mm:+.2f} dB      "
+                           f"dyn {dyn:.2f}      mover visible {pres:.0f}", fill="black")
         for ci, c in enumerate(cells):
-            lab = head[ci] if ci == 0 else f"{head[ci]}  {p[ci - 1]:.2f} dB"
-            d.text((ci * W + 120, y + 8), lab, fill=(150, 0, 0))
+            lab = head[ci] if ci == 0 else f"{head[ci]}   {p[ci - 1]:.2f} dB"
+            d.text((ci * W + 8, y + 26), lab, fill=(150, 0, 0))
             sheet.paste(c, (ci * W, y + PAD))
-        log.append(f"{key:<15}{fam:<10}{i:>7}  dyn {dyn:.2f}  margin {mm:+6.2f}   "
+        log.append(f"{key:<15}{fam:<10}{i:>7}  margin {mm:+6.2f}  dyn {dyn:.2f}  "
+                   f"pres {pres:4.0f}   "
                    + "  ".join(f"{h2[0]} {v:.2f}" for h2, v in zip(arms, p)))
     out = f"{outdir}/{fam}/{key}.png"
     os.makedirs(os.path.dirname(out), exist_ok=True)
     sheet.save(out)
-    print(f"  {out}  {sheet.size}  from {len(band)} banded of {len(common)}")
+    print(f"  {out}  {sheet.size}  from {len(band)} usable of {len(common)}")
 
 if __name__ == "__main__":
     outdir = sys.argv[1]
@@ -145,6 +164,11 @@ if __name__ == "__main__":
     os.makedirs(outdir, exist_ok=True)
     with open(f"{outdir}/INDEX.txt", "w") as f:
         f.write("Every row on every sheet, with its margin and per-arm PSNR.\n"
-                "margin = ours minus the best peer on that sheet. FOR PICKING ONLY.\n\n")
+                "margin = ours minus the best peer on that sheet.\n"
+                "pres   = how strongly a mover is visible in GT inside the mask\n"
+                "         (mean |GT - temporal median background|, 0-255). Rows below\n"
+                f"         {PRES_MIN:.0f} are excluded: those are empty-room frames where the\n"
+                "         baseline hallucinates a person and we score well for absence.\n"
+                "FOR PICKING FIGURES ONLY; the scoring tables remain the record.\n\n")
         f.write("\n".join(log) + "\n")
     print(f"\nwrote {outdir}/INDEX.txt  ({len(log)} rows)")
