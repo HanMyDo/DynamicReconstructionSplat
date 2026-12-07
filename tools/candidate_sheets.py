@@ -20,10 +20,16 @@ it: moving_obs 133 and 138 score +6.2 dB that way. Those are real ablation wins
 and useless as dynamics figures. The mask fraction does NOT protect against it,
 because the mask fires where the person no longer is.
 
-`pres` measures it directly: the mean absolute difference between GT and the
-sequence's temporal median background, inside the mask. High means something is
-really there in GT; near zero means the mask is pointing at empty background.
-Every row is labelled with it, so a sheet can be judged without a table.
+`pres` is the mean absolute difference between GT and the sequence's temporal
+median background, inside the mask.
+
+⚠️ IT IS A HEURISTIC AND ITS ABSOLUTE VALUE MEANS NOTHING ACROSS SEQUENCES.
+Where the camera moves, the temporal median is a blur and every frame differs
+from it whether or not a person is present: moving_obs reads 32-60 while crowd
+reads 72-89, and moving_obs 133 has no person at all. So the threshold is
+RELATIVE, a per-sequence percentile, which does separate them (133 and 138 are
+that sequence's two lowest). Every row prints its `pres` so the ranking can be
+overruled by eye, which is still the final word.
 
 ⚠️ FOR PICKING FIGURES ONLY. The scoring tables remain the record.
 
@@ -46,7 +52,8 @@ SEQ = {"crowd": ("rgbd_bonn_crowd", BONN), "crowd2": ("rgbd_bonn_crowd2", BONN),
 NEW_FOUR = {"crowd2", "crowd3", "moving_obs", "removing_non"}
 SECS = {16: 0.27, 32: 0.53, 64: 1.07, 128: 2.13}
 PAD = 46          # two text lines: row id, then the column headers
-PRES_MIN = 14.0   # mean |GT - median background| inside the mask, 0-255
+PRES_MIN = 14.0   # absolute floor, mean |GT - median background| in the mask, 0-255
+PRES_PCT = 45     # and a per-sequence percentile, because the absolute scale drifts
 
 def armdir(seq): return seq.replace("rgbd_bonn_", "")
 
@@ -123,9 +130,9 @@ def build(key, fam, K, outdir, log):
         p = [psnr(arr(d[i], S, h), gt) for _, d, h in arms]
         peers = [v for j, v in enumerate(p) if j != oi]
         rows.append((min(p[oi] - v for v in peers), i, float(m.mean()), p, pres))
-    band = [r for r in rows if 0.12 <= r[2] <= 0.85 and r[4] >= PRES_MIN]
-    if not band:                       # never return an empty sheet; drop the area band first
-        band = [r for r in rows if r[4] >= PRES_MIN] or rows
+    area = [r for r in rows if 0.12 <= r[2] <= 0.85] or rows
+    cut = max(PRES_MIN, float(np.percentile([r[4] for r in area], PRES_PCT)))
+    band = [r for r in area if r[4] >= cut] or area
     band.sort(key=lambda r: -r[0])
     pick = band[:K]
     head = ["GROUND TRUTH"] + [a[0].upper() if a[0] == "ours" else a[0] for a in arms]
