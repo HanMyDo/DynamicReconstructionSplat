@@ -187,3 +187,70 @@ the masked-dynamic ranking (+3.33), so it is not a background artefact.
   person**. halfsphere is the marginal-mask sequence (dyn area 0.354), so its
   "dynamic" bucket is largely scoring background. Masking the metric does not
   escape the trap; only looking does.
+
+
+---
+
+# Dec 7 2026: StreamSplat's own sheet — `tools/make_ss_panel.py`
+
+## Why it keeps its own sheet, and why 4DGT may still join that sheet
+StreamSplat is the only peer that does not render 4:3. But it **SQUASHES, it does
+not crop**: 512x288 holds the full field of view, compressed vertically (verified
+on balloon frame 0, `tools/streamsplat_bonn_loo.py`). So resizing every 4:3 render
+DOWN to 512x288 applies exactly the transform StreamSplat already applied, and all
+five images land in identical geometry — **4DGT belongs in this row**. The sheet is
+GT | vanilla | ours | 4DGT | StreamSplat, all on the cmp8 grid.
+⛔⛔ Never resize StreamSplat UP to 4:3: that undoes the squash by stretching and
+cost it ~5 dB the one time it was done.
+
+## ⭐⭐⭐ THE CROSSING, COUNTED FRAME BY FRAME
+Same 8 sequences, same frames, only StreamSplat's anchor spacing changes:
+
+| rung | baseline | banded frames where ours beats van AND 4DGT AND StreamSplat |
+|---|---|---|
+| g16 | 0.27 s **[MATCHED]** | **36 / 258  (14%)** |
+| g32 | 0.53 s | 93 / 271  (34%) |
+| g64 | 1.07 s | 128 / 277  (46%) |
+| g128 | 2.13 s | **136 / 277  (49%)** |
+
+Monotone, and it is the crossing as a per-frame count rather than a mean. ⚠️ Even
+at 2.13 s it is only 49% — against **three** peers at once, which is the honest
+framing: not "we win", but "the fraction of frames we lead on triples as their
+baseline grows while ours is fixed".
+
+## ⚠️⚠️ ONLY g16 IS A MATCHED CONTEST
+Our held-out view is 8 frames from its nearest source; so is StreamSplat's at g16.
+The later rungs thin out THEIR anchors and leave ours fixed. The ladder figure
+shows how each method degrades **as its own baseline grows**, not four matched
+contests, and the column headers now say so. At the matched rung we lead on 14%
+of frames — consistent with [[result-streamsplat-baseline-crossing]]: the claim is
+STABILITY, not quality.
+
+## ✅ `figures/SS_horizon_ladder.png` — the best figure of the two
+GT | ours (fixed) | StreamSplat at 0.27 / 0.53 / 1.07 / 2.13 s, two rows
+(`crowd2 000234`, `moving_obs 000159`). The collapse is unmistakable and the
+figure is honest about the short rung:
+- **0.27 s**: StreamSplat is excellent — on `moving_obs` **clearly better than
+  ours**, man and box crisp. On `crowd2` it has both people but speckled.
+- **0.53 s**: still good; the second person starts to blur.
+- **1.07 s**: catastrophic. On `moving_obs` it hallucinates a brown ochre texture
+  with letter-like marks over the whole frame; on `crowd2` both people vanish and
+  the floor corrupts orange.
+- **2.13 s**: the room returns, the people do not.
+Ours is one image across the row, because our span never changes.
+
+## ✅ `figures/SS_best_all_peers_g128.png` — the five-way at 2.13 s
+`crowd2 000234` (+4.14, the top margin at every rung above g16), `moving_obs
+000159` (+3.66, dyn 0.82), `crowd2 000164` (+3.34). Ours is the only method
+rendering the movers in the right place; 4DGT dissolves them (and on `000164`
+hallucinates a seated blonde figure); StreamSplat renders an empty room.
+
+## ⛔ REJECTED: `crowd 000279` (+3.41, ranked 5th)
+Confirms the standing trap — **StreamSplat renders two solid people there and we
+render a transparent ghost**. Our margin is background only. Already flagged on
+sheet 1; it survives into the 4DGT-aware ranking, so it must stay flagged.
+
+## ⭐ `moving_obs` now tops BOTH sheets
+`moving_obs 000158` leads the ladder-grid six-way and `000159` — the adjacent
+held-out frame on the disjoint cmp8 grid — is #2 here. The same scene, scored
+against five different peers on two disjoint frame sets.

@@ -61,3 +61,22 @@ $PY tools/make_ladder_panel.py panel figures/SIXWAY_best_all_peers.png \
 
 ⛔ StreamSplat still cannot join: 512x288 is the only 16:9 render, and
 `compare_masked.py` resizes down to the smallest, which would cost it ~5 dB.
+
+## `SS_horizon_ladder.png` / `SS_best_all_peers_g128.png` (Dec 7 2026)
+StreamSplat's own sheet, at 512x288. It squashes 4:3 into 16:9 rather than
+cropping, so resizing the other renders down to its size puts everyone in the
+same geometry and 4DGT can share the row.
+
+```
+$PY tools/make_ss_panel.py rank 128          # or 16 / 32 / 64
+$PY tools/make_ss_panel.py ladder figures/SS_horizon_ladder.png \
+  crowd2:234 moving_obs:159
+$PY tools/make_ss_panel.py panel figures/SS_best_all_peers_g128.png 128 \
+  crowd2:234 moving_obs:159 crowd2:164
+```
+
+⚠️⚠️ Caption the ladder carefully: **only the 0.27 s column is matched** to our
+arm (both 8 frames from the held-out view). The later rungs thin StreamSplat's
+anchors while ours stays fixed. At the matched rung we lead on 14% of frames —
+the claim is stability, not quality. ⛔ `crowd 000279` is a rejected frame:
+StreamSplat renders the people there better than we do.
