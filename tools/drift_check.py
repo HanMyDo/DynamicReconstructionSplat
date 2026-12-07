@@ -107,7 +107,12 @@ def report(label, rows):
     dr = np.array([r[0] for r in rows]); ed = np.array([r[1] for r in rows])
     ea = np.array([r[2] for r in rows])
     wrong = (dr != 0) & (ed * RATIO < ea)
-    print(f"{label}n={len(rows):<5} drift {np.median(np.abs(dr)):>5.1f}  "
+    # ⭐ SIGNED median separates the two explanations. A CONSTANT signed offset
+    # would be an INDEXING BUG in the pairing; a signed median near 0 with a wide
+    # |drift| is reconstruction wander. Quote both before blaming a peer.
+    mv = dr[dr != 0]
+    print(f"{label}n={len(rows):<5} |drift| {np.median(np.abs(dr)):>5.1f}  "
+          f"signed {np.median(dr):>+5.1f}  pos {100 * (mv > 0).mean() if len(mv) else 0:>5.1f}%  "
           f"moved {100 * (dr != 0).mean():>5.1f}%  WRONG {100 * wrong.mean():>5.1f}%  "
           f"mae@asked {ea.mean():>5.1f}")
 
