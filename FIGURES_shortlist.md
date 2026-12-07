@@ -228,16 +228,43 @@ STABILITY, not quality.
 
 ## ✅ `figures/SS_horizon_ladder.png` — the best figure of the two
 GT | ours (fixed) | StreamSplat at 0.27 / 0.53 / 1.07 / 2.13 s, two rows
-(`crowd2 000234`, `moving_obs 000159`). The collapse is unmistakable and the
-figure is honest about the short rung:
+(`crowd2 000234`, `moving_obs 000159`). Honest about the short rung:
 - **0.27 s**: StreamSplat is excellent — on `moving_obs` **clearly better than
   ours**, man and box crisp. On `crowd2` it has both people but speckled.
 - **0.53 s**: still good; the second person starts to blur.
-- **1.07 s**: catastrophic. On `moving_obs` it hallucinates a brown ochre texture
-  with letter-like marks over the whole frame; on `crowd2` both people vanish and
-  the floor corrupts orange.
-- **2.13 s**: the room returns, the people do not.
+- **1.07 s**: breaks down — on `moving_obs` into a brown ochre wash, on `crowd2`
+  the people vanish and the floor corrupts orange.
+- **2.13 s**: a clean room with no people.
 Ours is one image across the row, because our span never changes.
+
+## ⭐⭐⭐ WHAT THE LONG RUNGS ACTUALLY SHOW — `figures/SS_wrong_moment.png`
+⛔ **My first reading of the 1.07/2.13 s panels as "collapse" was WRONG.** At
+long baselines StreamSplat renders a **clean, coherent image of a DIFFERENT
+MOMENT**:
+
+| frame | drew | MAE there | MAE at the frame asked for |
+|---|---|---|---|
+| crowd2 `000234` | raw **253** | **14.2** | 49.7 |
+| moving_obs `000159` | raw **129** | **15.3** | 59.1 |
+
+`moving_obs 129` is the empty room **before the man walks in** — the "empty room"
+is not a deletion, it is an earlier timestep rendered almost exactly. Between
+distant anchors its reconstruction **slips along the trajectory**. That is a far
+more precise failure mode than "collapse", and a better thing to write.
+
+### ⚠️ IT IS NOT A PAIRING BUG, AND NO PUBLISHED NUMBER IS AFFECTED — 3 checks
+1. every `cmp_ss/<key>_g<G>/gt/<i>.png` is byte-equal to raw frame `i`;
+2. the render videos are 1:1 with source frames — length `floor((N-1)/G)*G+1`,
+   truncated at the last anchor, never resampled;
+3. ⭐⭐ **the anchors, which were INPUTS, reconstruct at MAE 2.4–3.3 and match
+   their OWN index at every gap** ⇒ the video is aligned; the slip is
+   StreamSplat's, not our indexing.
+
+### ⭐ The drift is diagnostic of each method, `ss.py drift <gap> <seq:frame>`
+**ours draws its own frame at every site** (MAE@drew == MAE@asked); vanilla
+drifts 5–40 frames (that IS the ghosting — it composites other timesteps); 4DGT
+is *degenerate* rather than mistimed (high MAE everywhere); StreamSplat is the
+only arm that is both clean and in the wrong place.
 
 ## ✅ `figures/SS_best_all_peers_g128.png` — the five-way at 2.13 s
 `crowd2 000234` (+4.14, the top margin at every rung above g16), `moving_obs

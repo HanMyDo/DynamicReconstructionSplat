@@ -80,3 +80,14 @@ arm (both 8 frames from the held-out view). The later rungs thin StreamSplat's
 anchors while ours stays fixed. At the matched rung we lead on 14% of frames —
 the claim is stability, not quality. ⛔ `crowd 000279` is a rejected frame:
 StreamSplat renders the people there better than we do.
+
+## `SS_wrong_moment.png` (Dec 7 2026)
+Why StreamSplat's long rungs look "empty": it renders a clean image of a
+different moment. `moving_obs 159` -> raw 129, the room before the man enters.
+Not a pairing bug (anchors verified aligned at every gap).
+
+```
+$PY tools/make_ss_panel.py drift 128 crowd2:234 moving_obs:159
+$PY tools/make_ss_panel.py drawn figures/SS_wrong_moment.png 128 \
+  crowd2:234 moving_obs:159
+```
