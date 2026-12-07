@@ -119,9 +119,22 @@ A strong protocol chapter is read as mastery. Give it room.
   evaluation**, because it is one — and it explains both the pristine figures in
   published work and the behaviour of the peers on this benchmark. DyCheck makes
   the strictness citable.
-- Datasets, and the **dyn-area screen** that selects the eight sequences. State
-  the criterion *before* any result, so the set reads as principled — which it
-  is: it is a face-valid, stated-in-advance rule, not a selection.
+- Datasets, and the **sequence-selection criterion** — this is where it belongs,
+  and it is a rigor asset, not a limitation. The detector thresholds a flow
+  residual, so when camera motion greatly exceeds object motion the residual
+  fills the frame and the threshold splits the wrong way. An **automatic,
+  numeric, stated-in-advance screen on masked-area fraction** detects exactly
+  that and selected the eight sequences from the candidate pool.
+  ⭐ Write it as a method property: the pipeline **knows when it does not
+  apply**, which is better than a pipeline that fails silently. It is also the
+  complete answer to "did you keep the scenes that worked?" — the criterion is
+  numeric and was fixed before the results, so there is nothing to defend.
+  ⚠️ Be precise about what the screen guarantees: it is a necessary condition on
+  mask area. Mask *accuracy* is established separately against ground truth
+  where ground truth exists — **IoU 0.939 / 0.894 on Dynamic Replica** — and the
+  GT-mask replication in Ch. 5 shows the headline result does not depend on it
+  either way. Those two together are a much stronger answer than the screen
+  alone, so present all three in that order.
 - Metrics and the dynamic/static split. ⚠️ Note once that `dynamic`/`static` are
   not comparable across mask sets while overall/SSIM/LPIPS are.
 - ⭐ **The rigor record, stated plainly and without apology:** a measured noise
@@ -214,10 +227,12 @@ A **bounded-headroom study**, presented as a positive result with a table.
 Keep it precise, clinical and short. A sharp limitations chapter reads as
 command of the subject; a vague one reads as evasion, and an absent one is
 noticed immediately.
-- The conditions under which the detector is reliable, and the one where it is
-  not: camera motion far exceeding object motion (`LIMITATION_mask_inversion.png`).
-  ⭐ Frame as a **stated operating condition** — the dyn-area screen from Ch. 4
-  detects it in advance, which turns a failure mode into a handled case.
+- The operating condition from Ch. 4, in **two sentences plus one figure**, no
+  more: the detector needs object motion to be distinguishable from camera
+  motion, and the screen identifies when it is not
+  (`LIMITATION_mask_inversion.png`). ⭐ Caption the figure as *the screen working
+  as designed* — it shows a case the pipeline rejects, not a result it got
+  wrong. Do not expand this into a section; it was already answered in Ch. 4.
 - Temporal density and mover opacity: the axial depth-scatter diagnosis, with
   the measured direction of the effect.
 - One worked example where a metric prefers the weaker picture. ⭐ Include it:
