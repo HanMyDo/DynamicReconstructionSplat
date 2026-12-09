@@ -1,0 +1,107 @@
+% =====================================================================
+%  Thesis structure, Dec 9 2026. German convention:
+%  Einleitung / Grundlagen / Verwandte Arbeiten / Methodik /
+%  Evaluation / Ergebnisse / Diskussion / Zusammenfassung / Anhang
+%
+%  Designed around the final work, not around the registered outline.
+%  The three research questions in 1.3 are answered in 7.1, 7.2 and 7.3,
+%  and each is carried by its own results section. Page budgets ~77 pp.
+% =====================================================================
+
+\chapter{Introduction}                                      % ~6 pp
+\section{Feed-Forward Gaussian Splatting and the Static-Scene Assumption}
+\section{Problem Statement: Where Should Dynamics Enter the Pipeline?}
+\section{Research Questions}
+\section{Contributions}
+\section{Scope and Terminology}         % define "training-free" here, and
+                                        % state that no runtime claim is made
+\section{Outline}
+
+\chapter{Foundations}                                       % ~10 pp
+\section{3D Gaussian Splatting}
+  \subsection{Scene Representation}     % position, scale, rotation, opacity, colour
+  \subsection{Differentiable Rasterisation}
+\section{Feed-Forward 3D Reconstruction}
+  \subsection{Geometry Prediction: VGGT}   % poses, depth, world point maps
+  \subsection{Gaussian Prediction: AnySplat}
+\section{Motion Estimation and Segmentation}
+  \subsection{Optical Flow: RAFT}
+  \subsection{Video Object Segmentation: SAM 2}
+\section{Novel-View Synthesis and Its Evaluation}
+  \subsection{Image Quality Metrics}    % PSNR, SSIM, LPIPS
+  \subsection{Held-Out-View Protocols}
+
+\chapter{Related Work}                                      % ~10 pp
+\section{Dynamic Reconstruction with Per-Scene Optimization}
+\section{Feed-Forward Dynamic Reconstruction}
+\section{Pose-Free Feed-Forward Splatting}   % NoPoSplat, YoNoSplat: still static
+\section{Ground4D: The Closest Relative}
+\section{Positioning: The Per-Scene-Work Axis}
+\section{Baseline Selection Criteria}        % the stated, verifiable rule
+
+\chapter{Methodology}                                       % ~14 pp
+\section{Pipeline Overview}
+\section{The Structural Constraint: Frozen Gaussian Positions}
+  \subsection{Origin of Dynamic Ghosting}
+  \subsection{Why Appearance Fine-Tuning Cannot Resolve It}
+\section{Dynamic Region Detection}
+  \subsection{Flow Residual}
+  \subsection{Thresholding and Seed Extraction}
+  \subsection{Whole-Sequence Mask Propagation}
+\section{Motion Estimation by Track Correspondence}
+  \subsection{Two-Dimensional Tracks and the Lift to 3D}
+  \subsection{Why a Fitted Motion Model Fails}
+\section{Flow-Gated Compositing}
+  \subsection{Per-Frame Suppression of Off-Frame Dynamic Gaussians}
+  \subsection{Nearest-Neighbour Scene-Flow Displacement}
+  \subsection{The Support Gate}
+  \subsection{Confidence-Weighted Opacity and Unsupported Gaussians}
+\section{Eliminated Alternatives}
+  \subsection{Dynamics in the Backbone}      % VGGT4D
+  \subsection{Dynamics in the Gaussian Head} % temporal attention, dynamics-aware
+                                             % objectives, stabilised fine-tuning
+\section{Implementation and Configuration}
+
+\chapter{Evaluation Setup}                                  % ~8 pp
+\section{Datasets}                       % Bonn RGB-D Dynamic, TUM RGB-D
+\section{Sequence Selection Criterion}   % automatic, numeric, fixed in advance
+\section{Evaluation Protocol}
+  \subsection{Held-Out Timestep Versus Held-Out Camera}
+  \subsection{Window Construction and Temporal Baseline}
+\section{Metrics and Their Scope}        % incl. why dynamic/static are not
+                                         % comparable across mask sets
+\section{Experimental Rigour}            % noise floor, single-variable A/Bs,
+                                         % render corroboration
+
+\chapter{Results}                                           % ~16 pp
+\section{Effect of the Dynamics Stage}           % the controlled ablation
+\section{Validation Against Ground-Truth Masks}
+\section{Dose Response with Object Motion}
+\section{Component Decomposition}
+\section{Comparison with Feed-Forward Baselines}
+  \subsection{Matched Comparison}
+  \subsection{Complementary Failure Modes}
+\section{Behaviour Across the Temporal Baseline}
+\section{Temporal Fidelity of the Reconstruction}   % the drift measurement
+\section{Dynamics at the Backbone and in the Head} % the eliminated levels, measured
+\section{Oracle Studies}                           % depth, masks, relocation, poses
+
+\chapter{Discussion}                                        % ~9 pp
+\section{Where Dynamics Must Enter the Pipeline}       % answers RQ1
+\section{What a Training-Free Pipeline Achieves}       % answers RQ2
+\section{What Bounds the Remaining Error}              % answers RQ3
+\section{On the Metrics: What PSNR Does Not Measure}
+\section{Limitations and Operating Conditions}
+\section{Implications for Feed-Forward Dynamic Reconstruction}
+
+\chapter{Conclusion and Outlook}                            % ~4 pp
+\section{Summary}
+\section{Outlook}
+
+\appendix
+\chapter{Appendix}
+\section{Per-Sequence Results}
+\section{Configuration and Reproduction}
+\section{Ruled-Out Directions}          % incl. VGGT-Omega, ruled out by the
+                                        % oracle-depth measurement
+\section{List of Acronyms}
