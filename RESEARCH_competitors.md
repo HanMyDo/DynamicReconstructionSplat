@@ -133,8 +133,44 @@ NoPoSplat would confound backbone, training data and a 2-view input regime
 against our 32-view window. If it is ever wanted, it belongs as a **control in
 the method or protocol chapter, never as a row in the results table.**
 
-## NoPoSplat3D
-No paper of that name found (searched Dec 9 2026). The nearest matches are
-NoPoSplat itself and **SPFSplat / "No Pose at All"** (arXiv 2508.01171), which is
-also pose-free, feed-forward and **static**, so it would be excluded on the same
-grounds. If a specific arXiv ID is meant, it is worth a second look.
+## "NoPoSplat3D" = **YoNoSplat** — identified, and still excluded
+
+The NoPoSplat descendant is **YoNoSplat: You Only Need One Model for Feedforward
+3D Gaussian Splatting**, ICLR 2026, arXiv **2511.07321**, code `cvg/yonosplat`
+(Botao Ye, Boqi Chen, Haofei Xu, Daniel Barath, Marc Pollefeys — same first
+author and same lab as NoPoSplat).
+
+| property | finding |
+|---|---|
+| dynamic scenes | ⛔ **no.** Nothing in the abstract or paper text mentions dynamic content, moving objects, 4D or deformation. It is a **3D** Gaussian method. |
+| training data | RealEstate10K + DL3DV, **both static-scene** datasets |
+| input views | ⭐ **2 to 32**, "an arbitrary number"; evaluated up to 128 |
+| weights | ✅ **released** on Hugging Face (`re10k.ckpt`, `dl3dv.ckpt`), but **224x224 only**; the 280x518 model is listed as still to come |
+| poses | fully uncalibrated capable, can optionally use given poses/intrinsics |
+| speed | 100 views at 280x518 in 2.69 s on a GH200 |
+
+⛔ **Verdict: still not a competitor, for the same single reason — it
+reconstructs static scenes.** Running it on dynamic video would measure what
+`vanilla` already measures, and it breaks the selection rule.
+
+⭐ **But it is a much better candidate than NoPoSplat for the one optional role**,
+should it ever be wanted: it accepts **2–32 views**, which is exactly our 32-view
+window, where NoPoSplat's two-view regime was hopeless. If a second,
+*independent* static feed-forward arm were ever needed to show that the static
+failure mode is not an artefact of AnySplat, this is the method to use.
+
+⛔⛔ **Recommendation: cite it, do not run it.**
+1. `vanilla` already answers that objection *better* — same backbone, one
+   variable changed, no confound.
+2. The public checkpoint is **224x224** against our 392x518 grid. It would lose
+   on resolution for reasons that have nothing to do with dynamics, and
+   "you handicapped the baseline" is a fair criticism we would have earned.
+3. ⭐ **As a citation it is worth more than as a row**: the 2026 state of the art
+   in pose-free feed-forward Gaussian splatting, from the lab that started that
+   line, is **still static-only**. That is direct support for the thesis framing
+   — the feed-forward field has solved the static case and dynamics is the open
+   part. Put it in related work, next to Ground4D.
+
+⚠️ The one-sentence answer if an advisor asks *"why not compare to YoNoSplat?"*:
+*it reconstructs static scenes, so on dynamic video it measures the same thing
+our no-dynamics control already measures, with an extra backbone confound.*
