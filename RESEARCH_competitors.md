@@ -89,3 +89,52 @@ decision exactly as NeoVerse and MoVieS did.
    the list is both comparable and runnable.
 4. ⛔ Do not add SE3-BSplineGS or any per-scene method as a quality peer — cost axis
    only, per the positioning decision.
+
+---
+
+# Dec 9 2026: four methods checked on request
+
+| method | feed-forward? | dynamic? | verdict |
+|---|---|---|---|
+| **StreamSplat** | yes | yes | ✅ **already one of our four peers** |
+| **NoPoSplat** (ICLR 2025 oral, arXiv 2410.24207, code `cvg/NoPoSplat`) | yes | ⛔ **no — static scenes** | ⛔ not a competitor |
+| **InstantSplat** (arXiv 2403.20309) | ⛔ **no — per-scene optimization** | ⛔ no — static | ⛔ excluded twice over |
+| **NoPoSplat3D** | — | — | ⚠️ **no paper found under that name** |
+
+## Why the two static methods must stay out
+
+Both reconstruct **static** scenes. NoPoSplat is feed-forward and pose-free but
+is built for as few as **two** unposed views and trained on static-scene data of
+the RealEstate10K kind; follow-up work (e.g. WildRayZer, 2026) states plainly
+that this family *"requires static inputs during both training and inference"*.
+InstantSplat additionally **optimizes per scene** (7.5 s in 3 views, ~45 s at 12
+views), which is the cost class we exclude by category alongside
+Shape-of-Motion, MoSca and 4DGS.
+
+⛔⛔ **The real reason is the selection rule, which is worth more than an extra
+row.** We state: *"we compare against every feed-forward dynamic reconstruction
+method with publicly released weights that can render a novel view."* That rule
+is verifiable, it answers "why these baselines?" without an argument, and it
+makes baseline-shopping impossible by construction. Adding a static method
+breaks it, and the table then invites the question *"why this one and not the
+other fifty static reconstructors?"* — which has no good answer.
+
+⛔ And beating a static method on dynamic scenes **proves nothing**: it was never
+designed for the task. That is the same domain-mismatch failure as adding the
+driving-domain methods — an advisor spots it in one question, and it discredits
+the rows that were earned honestly.
+
+## ⭐ The one objection NoPoSplat could have answered, and why `vanilla` answers it better
+*"Is your vanilla arm a strawman? Perhaps a stronger static feed-forward method
+would handle dynamic scenes without any dynamics stage."* A second, independent
+static method would address that. But `vanilla` answers it better: it is the
+**same backbone with one variable changed**, so the comparison is clean, whereas
+NoPoSplat would confound backbone, training data and a 2-view input regime
+against our 32-view window. If it is ever wanted, it belongs as a **control in
+the method or protocol chapter, never as a row in the results table.**
+
+## NoPoSplat3D
+No paper of that name found (searched Dec 9 2026). The nearest matches are
+NoPoSplat itself and **SPFSplat / "No Pose at All"** (arXiv 2508.01171), which is
+also pose-free, feed-forward and **static**, so it would be excluded on the same
+grounds. If a specific arXiv ID is meant, it is worth a second look.
