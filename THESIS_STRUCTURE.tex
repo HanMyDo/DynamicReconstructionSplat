@@ -43,7 +43,10 @@
 \section{Pipeline Overview}
 \section{The Structural Constraint: Frozen Gaussian Positions}
   \subsection{Origin of Dynamic Ghosting}
-  \subsection{Why Appearance Fine-Tuning Cannot Resolve It}
+  \subsection{Why No Per-Pixel Head Can Resolve It}
+      % the target timestamp never enters a per-pixel head, so it cannot know
+      % which moment it is rendering -- structural, and independent of what is
+      % unfrozen. Confirmed empirically in 4.6.3 / 6.8.3.
 \section{Dynamic Region Detection}
   \subsection{Flow Residual}
   \subsection{Thresholding and Seed Extraction}
@@ -57,9 +60,17 @@
   \subsection{The Support Gate}
   \subsection{Confidence-Weighted Opacity and Unsupported Gaussians}
 \section{Eliminated Alternatives}
-  \subsection{Dynamics in the Backbone}      % VGGT4D
-  \subsection{Dynamics in the Gaussian Head} % temporal attention, dynamics-aware
-                                             % objectives, stabilised fine-tuning
+  % Ordered as an escalation: each level unfreezes more of the pipeline, and
+  % none of them resolves dynamics. 4.6.3 closes the obvious loophole.
+  \subsection{Dynamics in the Backbone}       % VGGT4D
+  \subsection{Dynamics in the Gaussian Head}  % temporal attention, dynamics-aware
+                                              % objectives, stabilised fine-tuning
+  \subsection{Unfreezing Gaussian Positions: The Depth-Head Arm}
+      % --unfreeze_depth_head trains the module producing positions
+      % (means = origins + directions * depths). Positions CAN move here, and
+      % dynamics still does not improve, because the head never receives the
+      % target timestamp. This is what makes 4.2.2 a structural claim rather
+      % than a design choice, and it pre-empts "why not unfreeze more?".
 \section{Implementation and Configuration}
 
 \chapter{Evaluation Setup}                                  % ~8 pp
@@ -83,7 +94,11 @@
   \subsection{Complementary Failure Modes}
 \section{Behaviour Across the Temporal Baseline}
 \section{Temporal Fidelity of the Reconstruction}   % the drift measurement
-\section{Dynamics at the Backbone and in the Head} % the eliminated levels, measured
+\section{Dynamics at Other Pipeline Levels}      % the eliminated levels, measured
+  \subsection{Backbone: VGGT4D Versus VGGT}
+  \subsection{Gaussian Head: Fine-Tuning with Dynamics-Aware Objectives}
+  \subsection{Unfrozen Positions: The Depth-Head Arm}
+      % stride-8 control, real motion in training: static +0.44, dynamic +0.03
 \section{Oracle Studies}                           % depth, masks, relocation, poses
 
 \chapter{Discussion}                                        % ~9 pp
