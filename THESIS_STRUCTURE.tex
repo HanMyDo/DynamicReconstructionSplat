@@ -1,130 +1,125 @@
 % =====================================================================
-%  Thesis structure, Dec 9 2026. German convention:
-%  Einleitung / Grundlagen / Verwandte Arbeiten / Methodik /
-%  Evaluation / Ergebnisse / Diskussion / Zusammenfassung / Anhang
+%  Thesis structure. German chapter scaffold, CVPR/NeurIPS title style.
 %
-%  Designed around the final work, not around the registered outline.
-%  The three research questions in 1.3 are answered in 7.1, 7.2 and 7.3,
-%  and each is carried by its own results section. Page budgets ~77 pp.
+%  TITLE CONVENTIONS APPLIED HERE (keep them when adding sections):
+%    - short technical noun phrases, Title Case
+%    - no rhetorical questions as headings
+%    - no "Why X Cannot Y" / "What X Does Not Measure" constructions
+%    - no colon-subtitles in section headings (fine in the thesis title)
+%    - standard paper names where one exists: Related Work, Method,
+%      Implementation Details, Experimental Setup, Ablation, Limitations
+%    - name the mechanism, not the narrative: "Support Gating", not
+%      "The Gate That Makes It Work"
+%
+%  PROSE CONVENTIONS: first person plural ("we"), present tense for the
+%  method and past tense for experiments, active voice where it reads
+%  naturally, no hedging adverbs, US spelling (rasterization, behavior,
+%  neighborhood) -- CVPR/NeurIPS is US English; pick one and hold it.
+%
+%  Three research questions in 1.4, answered in 7.1-7.3, each carried by
+%  its own results sections. ~77 pages.
 % =====================================================================
 
 \chapter{Introduction}                                      % ~7 pp
-\section{Feed-Forward Gaussian Splatting and the Static-Scene Assumption}
-\section{Temporal Span as a Capture Constraint}
-  % Forecloses "just use shorter clips" BEFORE the reader thinks of it, so the
-  % gap statement that follows lands against an accepted regime. Three
-  % arguments: the event sets the span; in a hand-held capture span IS the
-  % spatial baseline (and wide parallax within one second is the teleporting
-  % camera the field was criticised for); and the background behind a mover is
-  % only observed in frames where the mover is elsewhere, which takes seconds.
-  % Pre-empt the sliding-window counter here as well.
-\section{Problem Statement: Where Should Dynamics Enter the Pipeline?}
+\section{Motivation}
+\section{Temporal Span and Observability}
+  % forecloses "just use shorter clips": the event sets the span, span is the
+  % spatial baseline in handheld capture, and disoccluded background requires
+  % elapsed time. Pre-empt the sliding-window counter here.
+\section{Problem Statement}
 \section{Research Questions}
 \section{Contributions}
-\section{Scope and Terminology}         % define "training-free" here, and
-                                        % state that no runtime claim is made
+\section{Scope and Terminology}         % define "training-free"; state that no
+                                        % runtime or efficiency claim is made
 \section{Outline}
 
-\chapter{Foundations}                                       % ~10 pp
+\chapter{Background}                                        % ~10 pp
 \section{3D Gaussian Splatting}
-  \subsection{Scene Representation}     % position, scale, rotation, opacity, colour
-  \subsection{Differentiable Rasterisation}
-\section{Feed-Forward 3D Reconstruction}
-  \subsection{Geometry Prediction: VGGT}   % poses, depth, world point maps
-  \subsection{Gaussian Prediction: AnySplat}
-\section{Motion Estimation and Segmentation}
-  \subsection{Optical Flow: RAFT}
-  \subsection{Video Object Segmentation: SAM 2}
-\section{Novel-View Synthesis and Its Evaluation}
-  \subsection{Image Quality Metrics}    % PSNR, SSIM, LPIPS
-  \subsection{Held-Out-View Protocols}
+  \subsection{Scene Representation}
+  \subsection{Differentiable Rasterization}
+\section{Feed-Forward Reconstruction}
+  \subsection{Camera and Geometry Estimation}
+  \subsection{Gaussian Parameter Prediction}
+\section{Motion and Segmentation Priors}
+  \subsection{Optical Flow Estimation}
+  \subsection{Promptable Video Segmentation}
+\section{Novel View Synthesis}
+  \subsection{Image Quality Metrics}
+  \subsection{Held-Out View Protocols}
 
 \chapter{Related Work}                                      % ~10 pp
-\section{Dynamic Reconstruction with Per-Scene Optimization}
+\section{Per-Scene Optimization for Dynamic Scenes}
 \section{Feed-Forward Dynamic Reconstruction}
-\section{Pose-Free Feed-Forward Splatting}   % NoPoSplat, YoNoSplat: still static
-\section{Ground4D: The Closest Relative}
-\section{Positioning: The Per-Scene-Work Axis}
-\section{Baseline Selection Criteria}        % the stated, verifiable rule
+\section{Pose-Free Feed-Forward Splatting}
+\section{Evaluation Protocols for Dynamic View Synthesis}
+  % DyCheck and the effective-multi-view critique belong here; this section is
+  % what legitimizes Chapter 5 as a contribution rather than a setup chapter.
+\section{Baseline Selection}
 
-\chapter{Methodology}                                       % ~14 pp
-\section{Pipeline Overview}
-\section{The Structural Constraint: Frozen Gaussian Positions}
-  \subsection{Origin of Dynamic Ghosting}
-  \subsection{Why No Per-Pixel Head Can Resolve It}
-      % the target timestamp never enters a per-pixel head, so it cannot know
-      % which moment it is rendering -- structural, and independent of what is
-      % unfrozen. Confirmed empirically in 4.6.3 / 6.8.3.
+\chapter{Method}                                            % ~14 pp
+\section{Overview}
+\section{Problem Formulation}
+  \subsection{Source-Frame Binding of Gaussian Positions}
+  \subsection{Limitations of Per-Pixel Prediction}
 \section{Dynamic Region Detection}
   \subsection{Flow Residual}
-  \subsection{Thresholding and Seed Extraction}
-  \subsection{Whole-Sequence Mask Propagation}
-\section{Motion Estimation by Track Correspondence}
-  \subsection{Two-Dimensional Tracks and the Lift to 3D}
-  \subsection{Why a Fitted Motion Model Fails}
+  \subsection{Seed Extraction}
+  \subsection{Mask Propagation}
+\section{Scene Flow Estimation}
+  \subsection{Track Lifting}
+  \subsection{Comparison to Parametric Motion Models}
 \section{Flow-Gated Compositing}
-  \subsection{Per-Frame Suppression of Off-Frame Dynamic Gaussians}
-  \subsection{Nearest-Neighbour Scene-Flow Displacement}
-  \subsection{The Support Gate}
-  \subsection{Confidence-Weighted Opacity and Unsupported Gaussians}
-\section{Eliminated Alternatives}
-  % Ordered as an escalation: each level unfreezes more of the pipeline, and
-  % none of them resolves dynamics. 4.6.3 closes the obvious loophole.
-  \subsection{Dynamics in the Backbone}       % VGGT4D
-  \subsection{Dynamics in the Gaussian Head}  % temporal attention, dynamics-aware
-                                              % objectives, stabilised fine-tuning
-  \subsection{Unfreezing Gaussian Positions: The Depth-Head Arm}
-      % --unfreeze_depth_head trains the module producing positions
-      % (means = origins + directions * depths). Positions CAN move here, and
-      % dynamics still does not improve, because the head never receives the
-      % target timestamp. This is what makes 4.2.2 a structural claim rather
-      % than a design choice, and it pre-empts "why not unfreeze more?".
-\section{Implementation and Configuration}
+  \subsection{Source-Frame Suppression}
+  \subsection{Neighborhood Displacement}
+  \subsection{Support Gating}
+  \subsection{Confidence-Weighted Opacity}
+\section{Alternative Insertion Points}
+  % escalation: each unfreezes more of the pipeline, none resolves dynamics
+  \subsection{Backbone-Level Dynamics}
+  \subsection{Head-Level Dynamics}
+  \subsection{Unfrozen Position Prediction}
+\section{Implementation Details}
 
-\chapter{Evaluation Setup}                                  % ~8 pp
-\section{Datasets}                       % Bonn RGB-D Dynamic, TUM RGB-D
-\section{Sequence Selection Criterion}   % automatic, numeric, fixed in advance
+\chapter{Experimental Setup}                                % ~8 pp
+\section{Datasets}
+\section{Sequence Selection}
 \section{Evaluation Protocol}
-  \subsection{Held-Out Timestep Versus Held-Out Camera}
-  \subsection{Window Construction and Temporal Baseline}
-\section{Metrics and Their Scope}        % incl. why dynamic/static are not
-                                         % comparable across mask sets
-\section{Experimental Rigour}            % noise floor, single-variable A/Bs,
-                                         % render corroboration
-
+  \subsection{Held-Out Timestep Evaluation}
+  \subsection{Window Construction}
+\section{Metrics}
+\section{Experimental Controls}         % noise floor, single-variable ablations,
+                                        % qualitative corroboration
 \chapter{Results}                                           % ~16 pp
-\section{Effect of the Dynamics Stage}           % the controlled ablation
-\section{Validation Against Ground-Truth Masks}
-\section{Dose Response with Object Motion}
-\section{Component Decomposition}
+\section{Dynamics Stage Ablation}
+\section{Sensitivity to Mask Quality}
+\section{Dependence on Object Motion}
+\section{Component Ablation}
 \section{Comparison with Feed-Forward Baselines}
-  \subsection{Matched Comparison}
-  \subsection{Complementary Failure Modes}
-\section{Behaviour Across the Temporal Baseline}
-\section{Temporal Fidelity of the Reconstruction}   % the drift measurement
-\section{Dynamics at Other Pipeline Levels}      % the eliminated levels, measured
-  \subsection{Backbone: VGGT4D Versus VGGT}
-  \subsection{Gaussian Head: Fine-Tuning with Dynamics-Aware Objectives}
-  \subsection{Unfrozen Positions: The Depth-Head Arm}
-      % stride-8 control, real motion in training: static +0.44, dynamic +0.03
-\section{Oracle Studies}                           % depth, masks, relocation, poses
+  \subsection{Quantitative Comparison}
+  \subsection{Qualitative Comparison and Failure Modes}
+\section{Temporal Baseline Study}
+\section{Temporal Fidelity Analysis}
+\section{Alternative Insertion Points}  % mirrors 4.6 so the two read as a pair
+  \subsection{Backbone-Level Dynamics}
+  \subsection{Head-Level Dynamics}
+  \subsection{Unfrozen Position Prediction}
+\section{Oracle Studies}
 
 \chapter{Discussion}                                        % ~9 pp
-\section{Where Dynamics Must Enter the Pipeline}       % answers RQ1
-\section{What a Training-Free Pipeline Achieves}       % answers RQ2
-\section{What Bounds the Remaining Error}              % answers RQ3
-\section{On the Metrics: What PSNR Does Not Measure}
-\section{Limitations and Operating Conditions}
+\section{Insertion Point for Dynamics}             % answers RQ1
+\section{Capabilities of Training-Free Reconstruction}  % answers RQ2
+\section{Error Budget and Headroom}                % answers RQ3
+\section{Metric Behavior under Missing Content}
+\section{Limitations}
 \section{Implications for Feed-Forward Dynamic Reconstruction}
 
-\chapter{Conclusion and Outlook}                            % ~4 pp
+\chapter{Conclusion}                                        % ~4 pp
 \section{Summary}
-\section{Outlook}
+\section{Future Work}
 
 \appendix
 \chapter{Appendix}
 \section{Per-Sequence Results}
 \section{Configuration and Reproduction}
-\section{Ruled-Out Directions}          % incl. VGGT-Omega, ruled out by the
-                                        % oracle-depth measurement
+\section{Excluded Directions}
 \section{List of Acronyms}
