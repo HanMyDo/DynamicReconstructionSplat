@@ -1,20 +1,29 @@
 % =====================================================================
-%  Thesis structure. German chapter scaffold, CVPR/NeurIPS title style.
+%  Thesis structure.
 %
-%  TITLE CONVENTIONS APPLIED HERE (keep them when adding sections):
-%    - short technical noun phrases, Title Case
-%    - no rhetorical questions as headings
-%    - no "Why X Cannot Y" / "What X Does Not Measure" constructions
-%    - no colon-subtitles in section headings (fine in the thesis title)
-%    - standard paper names where one exists: Related Work, Method,
-%      Implementation Details, Experimental Setup, Ablation, Limitations
-%    - name the mechanism, not the narrative: "Support Gating", not
-%      "The Gate That Makes It Work"
+%  TWO-LEVEL STYLE RULE -- keep both when adding anything:
 %
-%  PROSE CONVENTIONS: first person plural ("we"), present tense for the
-%  method and past tense for experiments, active voice where it reads
-%  naturally, no hedging adverbs, US spelling (rasterization, behavior,
-%  neighborhood) -- CVPR/NeurIPS is US English; pick one and hold it.
+%  (a) CHAPTER SCAFFOLD AND HEADINGS: German master's thesis convention.
+%      Einleitung / Grundlagen / Verwandte Arbeiten / Methodik /
+%      Evaluation / Ergebnisse / Diskussion / Zusammenfassung und Ausblick.
+%      Headings are DESCRIPTIVE and self-explanatory, not paper-terse.
+%      Do NOT use the American paper shorthand: "Background" (use
+%      Foundations), "Method" (use Methodology), "Experimental Setup"
+%      (use Evaluation), "Implementation Details" (use Implementation),
+%      a bare "Conclusion" split from "Future Work" (use Conclusion and
+%      Outlook), or "Outline" (use Structure of This Thesis).
+%
+%  (b) PROSE AND TERMINOLOGY: CVPR / NeurIPS convention.
+%      First person plural ("we"), present tense for the method and past
+%      tense for experiments, active voice where it reads naturally, no
+%      hedging adverbs, no rhetorical questions, technical vocabulary
+%      (ablation, feed-forward, novel view synthesis, scene flow).
+%      US spelling (rasterization, behavior, neighborhood) -- pick one
+%      and hold it across the whole document.
+%
+%  HEADINGS NEVER USE: rhetorical questions; "Why X Cannot Y" or "What X
+%  Does Not Measure" constructions; colon-subtitles; narrative phrasing.
+%  Name the mechanism: "Support Gating", not "The Gate That Makes It Work".
 %
 %  Three research questions in 1.4, answered in 7.1-7.3, each carried by
 %  its own results sections. ~77 pages.
@@ -22,7 +31,7 @@
 
 \chapter{Introduction}                                      % ~7 pp
 \section{Motivation}
-\section{Temporal Span and Observability}
+\section{Temporal Span as a Capture Constraint}
   % forecloses "just use shorter clips": the event sets the span, span is the
   % spatial baseline in handheld capture, and disoccluded background requires
   % elapsed time. Pre-empt the sliding-window counter here.
@@ -31,19 +40,19 @@
 \section{Contributions}
 \section{Scope and Terminology}         % define "training-free"; state that no
                                         % runtime or efficiency claim is made
-\section{Outline}
+\section{Structure of This Thesis}
 
-\chapter{Background}                                        % ~10 pp
+\chapter{Foundations}                                       % ~10 pp
 \section{3D Gaussian Splatting}
   \subsection{Scene Representation}
   \subsection{Differentiable Rasterization}
-\section{Feed-Forward Reconstruction}
+\section{Feed-Forward 3D Reconstruction}
   \subsection{Camera and Geometry Estimation}
   \subsection{Gaussian Parameter Prediction}
-\section{Motion and Segmentation Priors}
-  \subsection{Optical Flow Estimation}
+\section{Motion Estimation and Segmentation}
+  \subsection{Optical Flow}
   \subsection{Promptable Video Segmentation}
-\section{Novel View Synthesis}
+\section{Novel View Synthesis and Its Evaluation}
   \subsection{Image Quality Metrics}
   \subsection{Held-Out View Protocols}
 
@@ -53,44 +62,45 @@
 \section{Pose-Free Feed-Forward Splatting}
 \section{Evaluation Protocols for Dynamic View Synthesis}
   % DyCheck and the effective-multi-view critique belong here; this section is
-  % what legitimizes Chapter 5 as a contribution rather than a setup chapter.
-\section{Baseline Selection}
+  % what makes Chapter 5 read as a contribution rather than a preamble.
+\section{Selection of Baseline Methods}
 
-\chapter{Method}                                            % ~14 pp
-\section{Overview}
+\chapter{Methodology}                                       % ~14 pp
+\section{Pipeline Overview}
 \section{Problem Formulation}
   \subsection{Source-Frame Binding of Gaussian Positions}
   \subsection{Limitations of Per-Pixel Prediction}
 \section{Dynamic Region Detection}
-  \subsection{Flow Residual}
+  \subsection{Flow Residual Computation}
   \subsection{Seed Extraction}
   \subsection{Mask Propagation}
 \section{Scene Flow Estimation}
-  \subsection{Track Lifting}
+  \subsection{Track Lifting to Three Dimensions}
   \subsection{Comparison to Parametric Motion Models}
 \section{Flow-Gated Compositing}
   \subsection{Source-Frame Suppression}
   \subsection{Neighborhood Displacement}
   \subsection{Support Gating}
   \subsection{Confidence-Weighted Opacity}
-\section{Alternative Insertion Points}
+\section{Alternative Insertion Points for Dynamics}
   % escalation: each unfreezes more of the pipeline, none resolves dynamics
-  \subsection{Backbone-Level Dynamics}
-  \subsection{Head-Level Dynamics}
+  \subsection{Dynamics at the Backbone}
+  \subsection{Dynamics in the Gaussian Head}
   \subsection{Unfrozen Position Prediction}
-\section{Implementation Details}
+\section{Implementation}
 
-\chapter{Experimental Setup}                                % ~8 pp
+\chapter{Evaluation}                                        % ~8 pp
 \section{Datasets}
 \section{Sequence Selection}
 \section{Evaluation Protocol}
   \subsection{Held-Out Timestep Evaluation}
-  \subsection{Window Construction}
+  \subsection{Window Construction and Temporal Baseline}
 \section{Metrics}
 \section{Experimental Controls}         % noise floor, single-variable ablations,
                                         % qualitative corroboration
+
 \chapter{Results}                                           % ~16 pp
-\section{Dynamics Stage Ablation}
+\section{Ablation of the Dynamics Stage}
 \section{Sensitivity to Mask Quality}
 \section{Dependence on Object Motion}
 \section{Component Ablation}
@@ -99,23 +109,23 @@
   \subsection{Qualitative Comparison and Failure Modes}
 \section{Temporal Baseline Study}
 \section{Temporal Fidelity Analysis}
-\section{Alternative Insertion Points}  % mirrors 4.6 so the two read as a pair
-  \subsection{Backbone-Level Dynamics}
-  \subsection{Head-Level Dynamics}
+\section{Alternative Insertion Points for Dynamics}  % mirrors 4.6, read as a pair
+  \subsection{Dynamics at the Backbone}
+  \subsection{Dynamics in the Gaussian Head}
   \subsection{Unfrozen Position Prediction}
 \section{Oracle Studies}
 
 \chapter{Discussion}                                        % ~9 pp
-\section{Insertion Point for Dynamics}             % answers RQ1
+\section{Insertion Point for Dynamics}                  % answers RQ1
 \section{Capabilities of Training-Free Reconstruction}  % answers RQ2
-\section{Error Budget and Headroom}                % answers RQ3
+\section{Error Budget and Headroom}                     % answers RQ3
 \section{Metric Behavior under Missing Content}
 \section{Limitations}
 \section{Implications for Feed-Forward Dynamic Reconstruction}
 
-\chapter{Conclusion}                                        % ~4 pp
+\chapter{Conclusion and Outlook}                            % ~4 pp
 \section{Summary}
-\section{Future Work}
+\section{Outlook}
 
 \appendix
 \chapter{Appendix}
